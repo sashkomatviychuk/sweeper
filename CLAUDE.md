@@ -34,6 +34,8 @@ cargo install --path .       # install locally
 
 Use [Conventional Commits](https://www.conventionalcommits.org/): `<type>(<optional scope>): <description>`, e.g. `docs: add basic readme file`.
 
+Every commit message must also have a body, separated from the subject by a blank line, that describes the changes in the commit. Keep each body line to 100 characters or fewer.
+
 ## Naming mismatch
 
 The README calls the tool and its installed command `sweep`, but the Cargo package is `sweeper` with no `[[bin]]` override, so `cargo install` currently produces a `sweeper` binary.
