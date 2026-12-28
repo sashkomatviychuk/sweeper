@@ -31,7 +31,14 @@ To add a command: add a `Command` variant, a word in `parse_command`, a function
 
 ## Feature docs
 
-`docs/` is ignored by git, so it exists only on the user's machine. Each feature has a spec, `docs/feature-<name>.md`, and a learning guide with checkboxes, `docs/feature-<name>.guide.md`. When reviewing a step, check the code against both and tick finished items in the guide. A guide can be removed once its feature is done; the spec stays. The user is new to Rust: keep steps small and introduce one new concept at a time.
+Each feature has two files in `docs/`:
+
+- `feature-<name>.spec.md`: what to build. Specs are the only files in `docs/` that are committed.
+- `feature-<name>.guide.md`: a private learning guide with checkboxes. It is ignored by git, like everything else in `docs/`, so it may be missing in a fresh clone.
+
+Specs must not link to ignored files, because those links would be broken for everyone else.
+
+When reviewing a step, check the code against both and tick finished items in the guide. A guide can be removed once its feature is done; the spec stays. The user is new to Rust: keep steps small and introduce one new concept at a time.
 
 ## Commands
 

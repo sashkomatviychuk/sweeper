@@ -1,2 +1,4 @@
 /target
-/docs
+# Only specs are shared; guides and notes in docs stay local
+/docs/*
+!/docs/*.spec.md
