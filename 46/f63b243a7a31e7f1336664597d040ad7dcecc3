@@ -1,0 +1,25 @@
+.gitignore
+  s_87373a85f90636::t_a214b35374ccc5 1
+Cargo.lock
+  s_87373a85f90636::t_ac2b6b9d1aced0 1-7
+Cargo.toml
+  s_87373a85f90636::t_7ed7cddc573b00 1-6
+src/main.rs
+  s_87373a85f90636::t_c823575c0474f5 1-3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "46f63b243a7a31e7f1336664597d040ad7dcecc3",
+  "prompts": {},
+  "sessions": {
+    "s_87373a85f90636": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "65e9af71-9dff-4c74-afeb-f7b19d2366ae",
+        "model": "unknown"
+      },
+      "human_author": "Oleksandr Matviichuk <sashko1921@gmail.com>"
+    }
+  }
+}
