@@ -1,0 +1,19 @@
+CLAUDE.md
+  s_5bf05e5fcb3c22::t_092ac6dfa4d597 37-38
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "9aaca3f5a201789461b9be37cf1405926cec71a6",
+  "prompts": {},
+  "sessions": {
+    "s_5bf05e5fcb3c22": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bc2a2c18-f706-43de-8a1c-d694d79e3cfe",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Oleksandr Matviichuk <sashko1921@gmail.com>"
+    }
+  }
+}
