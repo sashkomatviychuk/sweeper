@@ -1,0 +1,14 @@
+README.md
+  h_9a536fc6e9fdca 1-29
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "dbda8470dcf1bf0855bcf8aaa5f1d6101c583d14",
+  "prompts": {},
+  "humans": {
+    "h_9a536fc6e9fdca": {
+      "author": "Oleksandr Matviichuk <sashko1921@gmail.com>"
+    }
+  }
+}
