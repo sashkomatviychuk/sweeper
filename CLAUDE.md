@@ -16,7 +16,22 @@ This repo exists so the user can learn Rust by writing the code themselves. Act 
 
 A macOS-only Rust CLI that finds and removes caches and junk files to free up disk space. Planned features (see README.md): show what can be removed and how much space it takes, then remove the items the user selects.
 
-**Status:** early development. `src/main.rs` is still the `cargo new` placeholder: there are no modules, dependencies or tests yet. Update this file with the architecture once there is one.
+**Status:** early development. Command line handling works; `stats` is still a placeholder. There are no dependencies yet.
+
+## Architecture
+
+Everything is in `src/main.rs`:
+
+- `parse_command` turns the arguments into a `Command` or an error message. It is pure, so the unit tests cover it directly.
+- `main` reads the arguments with `args_os` and only does the routing: it calls one function per command (`help`, `stats`) or `handle_error`.
+- Each of those functions returns its own `ExitCode`: 0 for success, 2 for an unknown command. Errors and their usage text go to stderr.
+- Extra arguments after a command are ignored for now. They must be rejected before adding any command that deletes files.
+
+To add a command: add a `Command` variant, a word in `parse_command`, a function that returns `ExitCode`, an arm in `main` and a line in `HELP_TEXT`.
+
+## Feature docs
+
+`docs/` is ignored by git, so it exists only on the user's machine. Each feature has a spec, `docs/feature-<name>.md`, and a learning guide with checkboxes, `docs/feature-<name>.guide.md`. When reviewing a step, check the code against both and tick finished items in the guide. A guide can be removed once its feature is done; the spec stays. The user is new to Rust: keep steps small and introduce one new concept at a time.
 
 ## Commands
 
