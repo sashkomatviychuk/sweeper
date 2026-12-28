@@ -1,0 +1,21 @@
+CLAUDE.md
+  s_87373a85f90636::t_b3e522024189d7 1-4,15-32,37-39
+  s_87373a85f90636::t_874ccf9712cbf3 5-14
+  s_87373a85f90636::t_3cf815e3dd43e2 33-36
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "2792371b3dba2bac2f5f28c9d3cdbc5cb7f1fc3c",
+  "prompts": {},
+  "sessions": {
+    "s_87373a85f90636": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "65e9af71-9dff-4c74-afeb-f7b19d2366ae",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Oleksandr Matviichuk <sashko1921@gmail.com>"
+    }
+  }
+}
