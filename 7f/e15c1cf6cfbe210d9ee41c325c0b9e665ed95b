@@ -1,0 +1,19 @@
+.gitignore
+  h_9a536fc6e9fdca 2
+src/main.rs
+  h_9a536fc6e9fdca 1-64,66-117
+  h_9a536fc6e9fdca 65
+.vscode/settings.json
+  h_9a536fc6e9fdca 1-6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "7fe15c1cf6cfbe210d9ee41c325c0b9e665ed95b",
+  "prompts": {},
+  "humans": {
+    "h_9a536fc6e9fdca": {
+      "author": "Oleksandr Matviichuk <sashko1921@gmail.com>"
+    }
+  }
+}
