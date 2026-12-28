@@ -1,0 +1,30 @@
+.gitignore
+  h_9a536fc6e9fdca 2-4
+CLAUDE.md
+  s_5bf05e5fcb3c22::t_68e06d6d682fd3 34-41
+docs/feature-cli-commands.spec.md
+  s_5bf05e5fcb3c22::t_21e9a08d999e2e 1-51
+docs/feature-folder-stats.spec.md
+  s_5bf05e5fcb3c22::t_70b6c0d2433e43 1-111
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "58fe6fd6b4f27eec7881787abde617d849c3aeb4",
+  "prompts": {},
+  "humans": {
+    "h_9a536fc6e9fdca": {
+      "author": "Oleksandr Matviichuk <sashko1921@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_5bf05e5fcb3c22": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bc2a2c18-f706-43de-8a1c-d694d79e3cfe",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Oleksandr Matviichuk <sashko1921@gmail.com>"
+    }
+  }
+}
