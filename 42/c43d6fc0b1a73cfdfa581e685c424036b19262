@@ -1,0 +1,26 @@
+docs/feature-folder-stats.spec.md
+  s_e6a8d0e315b0af::t_f63cc1345b6e90 37,136
+  s_e6a8d0e315b0af::t_0a5be136ba7dd0 133-135
+  s_e6a8d0e315b0af::t_d4b87e15081d13 3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "42c43d6fc0b1a73cfdfa581e685c424036b19262",
+  "prompts": {},
+  "humans": {
+    "h_9a536fc6e9fdca": {
+      "author": "Oleksandr Matviichuk <sashko1921@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_e6a8d0e315b0af": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4206b7fe-ecae-47a2-a417-145d8fabc595",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Oleksandr Matviichuk <sashko1921@gmail.com>"
+    }
+  }
+}
