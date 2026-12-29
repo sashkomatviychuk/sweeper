@@ -56,7 +56,7 @@ hardcoded `/Users/<name>`.
 ### Small apps
 
 A known app that uses less than **100 MiB** is skipped, because cleaning it frees little space. It
-has no row and doesn't count in the total.
+has no row and doesn't count in the total, but a line says how many apps were skipped.
 
 ### Discovered folders
 
@@ -87,6 +87,8 @@ Review first (may lose data or need a reinstall)
 Other caches found (not recognized)
   typescript   1.0 GiB  ███                              5.0%
 
+2 apps under 100 MiB not shown
+
 Total         20.0 GiB
 ```
 
@@ -115,23 +117,25 @@ Total         20.0 GiB
 11. Columns stay aligned across all groups, for any name and size.
 12. A known app under 100 MiB is not shown. An app of exactly 100 MiB is. The limit is compared with
     the exact byte count.
-13. The last line shows the total of all rows shown.
+13. If any known apps are skipped this way, a line before the total says how many, such as
+    `1 app under 100 MiB not shown` or `2 apps under 100 MiB not shown`. Small discovered folders
+    are not counted in it.
+14. The last line shows the total of all rows shown.
 
 ### Missing folders and errors
 
-14. A missing path is skipped silently: not everyone has every tool installed. An app is not shown if
+15. A missing path is skipped silently: not everyone has every tool installed. An app is not shown if
     none of its paths exist.
-15. If something inside a folder can't be read, the scan continues. The row is marked as incomplete,
+16. If something inside a folder can't be read, the scan continues. The row is marked as incomplete,
     and a warning with the path goes to stderr. An incomplete row is always shown, even under
     100 MiB, because its real size is unknown.
-16. If there are no rows to show, print a short message instead of a table. There must
-    be no division by zero.
-17. If the home directory can't be determined, print an error to stderr and exit with code 1.
-18. Otherwise `sweep stats` exits with code 0, even if some rows are incomplete.
+17. If there are no rows to show, print a short message instead of a table. The line about
+    skipped apps is still printed if there are any. There must be no division by zero.
+18. If the home directory can't be determined, print an error to stderr and exit with code 1.
+19. Otherwise `sweep stats` exits with code 0, even if some rows are incomplete.
 
 ## Out of scope
 
-- Telling the user that small apps were skipped
 - Argument handling, usage text and unknown commands: see
   [feature-cli-commands.spec.md](feature-cli-commands.spec.md)
 - Deleting anything: see [feature-clean.spec.md](feature-clean.spec.md)
@@ -153,7 +157,8 @@ Total         20.0 GiB
       `com.apple.*` one and one that contains a known path are not.
 - [ ] Each size matches `du -sk` for the same paths, allowing for rounding and files changing
       during the scan.
-- [ ] An app under 100 MiB has no row and is not counted in the total.
+- [ ] An app under 100 MiB has no row and is not counted in the total, but is counted in the
+      "not shown" line. Without such apps, there is no line.
 - [ ] A missing folder causes no error and no row.
 - [ ] A symlink to a large folder outside the scanned one does not increase the size.
 - [ ] An unreadable subfolder gives a warning and an incomplete row, not a crash.
