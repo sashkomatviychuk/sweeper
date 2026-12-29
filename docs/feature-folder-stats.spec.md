@@ -1,6 +1,6 @@
 # Feature spec: folder stats
 
-**Status:** draft
+**Status:** ready
 **Depends on:** [feature-cli-commands.spec.md](feature-cli-commands.spec.md)
 **Needed by:** [feature-clean.spec.md](feature-clean.spec.md)
 
@@ -34,13 +34,13 @@ hardcoded `/Users/<name>`.
 | `pip-tools` | safe | `~/Library/Caches/pip-tools` |
 | `uv` | safe | `~/.cache/uv` |
 | `homebrew` | safe | `~/Library/Caches/Homebrew` |
+| `platformio` | safe | `~/.platformio/.cache` |
 | `cypress` | review | `~/Library/Caches/Cypress` |
 | `playwright` | review | `~/Library/Caches/ms-playwright` |
 | `spotify-offline` | review | `~/Library/Application Support/Spotify/PersistentCache/Storage` |
 | `ollama` | review | `~/.ollama` |
 | `podman` | review | `~/.local/share/containers` |
 | `docker` | review | `~/Library/Containers/com.docker.docker/Data/vms/0/data` |
-| `platformio` | review | `~/.platformio` |
 | `vscode-extensions` | review | `~/.vscode/extensions` |
 
 - **Safe** means the app rebuilds or downloads the data again by itself when it needs it. The user
@@ -130,6 +130,10 @@ Total         20.0 GiB
 - Selecting folders interactively
 - User configuration, such as adding aliases or changing the 100 MiB limit
 - Discovery outside `~/Library/Caches` and `~/.cache`
+- Site data in Chrome and Slack (`Service Worker/CacheStorage`). It can be several GiB, but may hold
+  offline data. It will be added later as separate review aliases. Chrome keeps it inside each
+  profile, so a fixed path is not enough.
+- The rest of `~/.platformio`, which holds installed toolchains and is not a cache
 - Colors, progress indicators and parallel scanning
 
 ## Acceptance criteria
@@ -148,11 +152,3 @@ Total         20.0 GiB
       including zero values.
 - [ ] Scan tests use temporary folders, not the real home directory.
 - [ ] `cargo test` and `cargo clippy --all-targets` pass without warnings.
-
-## Open questions
-
-1. **PlatformIO:** measure all of `~/.platformio`, or only `~/.platformio/.cache`? The whole folder
-   also holds installed toolchains. Proposal: the whole folder, in the review group.
-2. **Site data in Chrome and Slack:** `Service Worker/CacheStorage` can be several GiB, but may hold
-   offline data. In Chrome it is also inside each profile, so a fixed path is not enough. Proposal:
-   add it later as separate review aliases.

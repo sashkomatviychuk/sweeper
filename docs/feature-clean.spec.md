@@ -53,7 +53,6 @@ The first version never deletes anything in the review group. It prints what to 
 |---|---|
 | `podman` | Run `podman system prune` |
 | `docker` | Run `docker system prune` |
-| `platformio` | Run `pio system prune` |
 | `ollama` | Run `ollama list`, then `ollama rm <model>` |
 | `cypress` | Run `cypress cache prune` |
 | `playwright` | Run `playwright uninstall` |
