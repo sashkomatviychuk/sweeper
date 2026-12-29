@@ -143,6 +143,8 @@ const KNOWN_APPS: &[KnownApp] = &[
     },
 ];
 
+const MIN_SHOWN_BYTES: u64 = 100 * 1024 * 1024;
+
 const HELP_TEXT: &str = "
 Usage: sweep <command>
 
@@ -255,6 +257,10 @@ fn stats() -> ExitCode {
             }
         }
 
+        if app_size < MIN_SHOWN_BYTES {
+            continue;
+        }
+
         apps_stats.push(AppStats {
             alias: app.alias,
             group: app.group,
@@ -356,9 +362,9 @@ mod tests {
         // call: filter_by_group with SafetyGroup::Safe
         // check: only the two safe aliases are returned
         let apps_stats: &[AppStats] = &[
-            row("spotify", SafetyGroup::Safe, 120_000),
-            row("google", SafetyGroup::Safe, 100_000),
-            row("app1", SafetyGroup::Review, 1_000_000),
+            row("spotify", SafetyGroup::Safe, 120_000_000),
+            row("google", SafetyGroup::Safe, 110_000_000),
+            row("app1", SafetyGroup::Review, 1_000_000_000),
         ];
 
         let result = filter_by_group(apps_stats, SafetyGroup::Safe);
@@ -371,7 +377,7 @@ mod tests {
         // prepare: only safe rows
         // call: filter_by_group with SafetyGroup::Review
         // check: the result is empty
-        let apps_stats: &[AppStats] = &[row("spotify", SafetyGroup::Safe, 120_000)];
+        let apps_stats: &[AppStats] = &[row("spotify", SafetyGroup::Safe, 1_000_000_000)];
 
         let result = filter_by_group(apps_stats, SafetyGroup::Review);
 
