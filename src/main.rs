@@ -230,6 +230,7 @@ fn stats() -> ExitCode {
     };
 
     let mut apps_stats: Vec<AppStats> = vec![];
+    let mut small_apps_count = 0;
 
     for app in KNOWN_APPS {
         let mut paths = vec![];
@@ -258,6 +259,7 @@ fn stats() -> ExitCode {
         }
 
         if app_size < MIN_SHOWN_BYTES {
+            small_apps_count += 1;
             continue;
         }
 
@@ -273,6 +275,12 @@ fn stats() -> ExitCode {
 
     print_group_stats(&apps_stats, SafetyGroup::Safe);
     print_group_stats(&apps_stats, SafetyGroup::Review);
+
+    if small_apps_count > 0 {
+        let word = if small_apps_count == 1 { "app" } else { "apps" };
+        println!("{small_apps_count} {word} under 100 MiB not shown");
+        println!();
+    }
 
     println!("Total | {total}");
 
