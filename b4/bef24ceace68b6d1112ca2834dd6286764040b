@@ -1,0 +1,25 @@
+src/main.rs
+  h_9a536fc6e9fdca 148-149,199,221-236,292,503-504,510,516,522,528
+  s_0f0a3affe8c3ae::t_720df6986fd871 498-502,505-509,511-515,517-521,523-527,529
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "b4bef24ceace68b6d1112ca2834dd6286764040b",
+  "prompts": {},
+  "humans": {
+    "h_9a536fc6e9fdca": {
+      "author": "Oleksandr Matviichuk <sashko1921@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_0f0a3affe8c3ae": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "29e74cf6-5e2e-4e04-8644-fdcfc18069c0",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Oleksandr Matviichuk <sashko1921@gmail.com>"
+    }
+  }
+}
