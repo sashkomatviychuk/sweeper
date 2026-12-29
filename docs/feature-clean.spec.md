@@ -27,7 +27,7 @@ Aliases, paths and safety groups come from the known apps table in
 | `sweep clean spotify --dry-rn` | Error naming the unknown option, on stderr; deletes nothing | 1 |
 | `sweep clean spotify --safe` | Error: use either aliases or `--safe`; deletes nothing | 1 |
 
-`--safe` includes safe apps that `stats` hides because they are small; the plan lists them too.
+`--safe` includes safe apps that `stats` skips because they are small; the plan lists them too.
 `--dry-run` also works with `--safe`. Options can come before or after aliases.
 
 ### Example
