@@ -14,7 +14,7 @@ later feature plugs into. The first command is `stats`, which is only a placehol
 |---|---|---|
 | `sweep stats` | Runs the stats command (for now, prints `stats: not implemented yet`) | 0 |
 | `sweep`, `sweep help`, `sweep --help`, `sweep -h` | Prints usage to stdout | 0 |
-| `sweep <unknown>` | Prints an error naming the argument, plus usage, to stderr | 2 |
+| `sweep <unknown>` | Prints an error naming the argument, plus usage, to stderr | 1 |
 | `sweep stats <extra>` | Ignores the extra arguments for now | 0 |
 
 Usage text:

@@ -24,7 +24,7 @@ Everything is in `src/main.rs`:
 
 - `parse_command` turns the arguments into a `Command` or an error message. It is pure, so the unit tests cover it directly.
 - `main` reads the arguments with `args_os` and only does the routing: it calls one function per command (`help`, `stats`) or `handle_error`.
-- Each of those functions returns its own `ExitCode`: 0 for success, 2 for an unknown command. Errors and their usage text go to stderr.
+- Each of those functions returns its own `ExitCode`: 0 for success, 1 for any error. Errors and their usage text go to stderr.
 - Extra arguments after a command are ignored for now. They must be rejected before adding any command that deletes files.
 
 To add a command: add a `Command` variant, a word in `parse_command`, a function that returns `ExitCode`, an arm in `main` and a line in `HELP_TEXT`.

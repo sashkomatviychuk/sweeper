@@ -23,9 +23,9 @@ Aliases, paths and safety groups come from the known apps table in
 | `sweep clean --safe` | Same, for every installed app in the safe group | 0 |
 | `sweep clean spotify --dry-run` | Shows the plan and stops, without asking | 0 |
 | `sweep clean podman` | Explains how to clean it by hand; deletes nothing for it | 0 |
-| `sweep clean spotfy` | Error naming the unknown alias, on stderr; deletes nothing | 2 |
-| `sweep clean spotify --dry-rn` | Error naming the unknown option, on stderr; deletes nothing | 2 |
-| `sweep clean spotify --safe` | Error: use either aliases or `--safe`; deletes nothing | 2 |
+| `sweep clean spotfy` | Error naming the unknown alias, on stderr; deletes nothing | 1 |
+| `sweep clean spotify --dry-rn` | Error naming the unknown option, on stderr; deletes nothing | 1 |
+| `sweep clean spotify --safe` | Error: use either aliases or `--safe`; deletes nothing | 1 |
 
 `--dry-run` also works with `--safe`. Options can come before or after aliases.
 

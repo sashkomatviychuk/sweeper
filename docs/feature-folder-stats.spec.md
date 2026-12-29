@@ -118,8 +118,7 @@ Total         20.0 GiB
     and a warning with the path goes to stderr.
 15. If no folders are found, or all are empty, print a short message instead of a table. There must
     be no division by zero.
-16. If the home directory can't be determined, print an error to stderr and exit with a non-zero
-    code.
+16. If the home directory can't be determined, print an error to stderr and exit with code 1.
 17. Otherwise `sweep stats` exits with code 0, even if some rows are incomplete.
 
 ## Out of scope
