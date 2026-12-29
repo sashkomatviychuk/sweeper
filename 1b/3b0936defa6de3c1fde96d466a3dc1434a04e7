@@ -1,0 +1,14 @@
+src/main.rs
+  h_9a536fc6e9fdca 233,262,279-284
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "1b3b0936defa6de3c1fde96d466a3dc1434a04e7",
+  "prompts": {},
+  "humans": {
+    "h_9a536fc6e9fdca": {
+      "author": "Oleksandr Matviichuk <sashko1921@gmail.com>"
+    }
+  }
+}
