@@ -2,79 +2,118 @@
 
 **Status:** draft
 **Depends on:** [feature-cli-commands.spec.md](feature-cli-commands.spec.md)
+**Needed by:** [feature-clean.spec.md](feature-clean.spec.md)
 
 ## Goal
 
-Running `sweep stats` shows how much disk space known cache and junk folders use, largest first,
-with a bar for each folder. It replaces running `du -sh ... | sort -rh` by hand for each location.
+Running `sweep stats` shows how much disk space caches and junk use: one row per app, grouped by how
+safe it is to delete, with a bar for each row. Large caches of apps that `sweep` doesn't know are
+found automatically, so the command is useful on any Mac. It replaces running
+`du -sh ... | sort -rh` by hand for each location.
 
 This feature is **read-only**. It never deletes or changes anything.
 
-## Folders to measure
+## What to measure
 
-All paths are relative to the current user's home directory, never a hardcoded `/Users/<name>`.
+### Known apps
 
-| Name | Path | Manual command it comes from |
+Each known app has an **alias**, a safety group and one or more paths. The alias is what the user
+types in `sweep clean <alias>`. All paths are relative to the current user's home directory, never a
+hardcoded `/Users/<name>`.
+
+| Alias | Group | Paths |
 |---|---|---|
-| Ollama | `~/.ollama` | `rm -rf` (marked "maybe") |
-| npm cache | `~/.npm/_cacache` | `npm cache clean --force` |
-| Cypress | `~/Library/Caches/Cypress` | `rm -rf` |
-| Yarn | `~/Library/Caches/Yarn` | `rm -rf` |
-| Playwright browsers | `~/Library/Caches/ms-playwright` | `rm -rf` |
-| Spotify | `~/Library/Caches/com.spotify.client` | `rm -rf` |
-| VS Code cache | `~/Library/Application Support/Code/Cache` | `rm -rf` |
-| VS Code cached data | `~/Library/Application Support/Code/CachedData` | `rm -rf` |
-| VS Code cached extensions | `~/Library/Application Support/Code/CachedExtensionVSIXs` | `rm -rf` |
-| VS Code logs | `~/Library/Application Support/Code/logs` | `rm -rf` |
-| VS Code extensions | `~/.vscode/extensions` | `du` only |
-| Podman | `~/.local/share/containers` | `podman system prune -a` |
-| Docker | `~/Library/Containers/com.docker.docker/Data/vms/0/data` | `ls` only |
-| PlatformIO | `~/.platformio` | `pio system prune --dry-run` |
+| `spotify` | safe | `~/Library/Caches/com.spotify.client` |
+| `chrome` | safe | `~/Library/Caches/Google/Chrome` |
+| `slack` | safe | `~/Library/Application Support/Slack/Cache`, `~/Library/Application Support/Slack/Code Cache` |
+| `teams` | safe | `~/Library/Containers/com.microsoft.teams2/Data/Library/Caches` |
+| `vscode` | safe | `Cache`, `CachedData`, `CachedExtensionVSIXs` and `logs` in `~/Library/Application Support/Code` |
+| `npm` | safe | `~/.npm/_cacache` |
+| `yarn` | safe | `~/Library/Caches/Yarn` |
+| `pip` | safe | `~/Library/Caches/pip` |
+| `pip-tools` | safe | `~/Library/Caches/pip-tools` |
+| `uv` | safe | `~/.cache/uv` |
+| `homebrew` | safe | `~/Library/Caches/Homebrew` |
+| `cypress` | review | `~/Library/Caches/Cypress` |
+| `playwright` | review | `~/Library/Caches/ms-playwright` |
+| `spotify-offline` | review | `~/Library/Application Support/Spotify/PersistentCache/Storage` |
+| `ollama` | review | `~/.ollama` |
+| `podman` | review | `~/.local/share/containers` |
+| `docker` | review | `~/Library/Containers/com.docker.docker/Data/vms/0/data` |
+| `platformio` | review | `~/.platformio` |
+| `vscode-extensions` | review | `~/.vscode/extensions` |
 
-- **Size is not the same as reclaimable space.** Podman, Docker, PlatformIO, Ollama and VS Code
-  extensions hold data that may be in use. The output must not call the total "can be freed".
-- **Folders must not overlap.** If one listed folder contains another, the total counts it twice.
-  That is why broad locations from the manual commands (`~/*`, `~/Library/*`, `~/Library/Caches/*`,
-  `~/.local/*`) are not in the list. See [Open questions](#open-questions).
+- **Safe** means the app rebuilds or downloads the data again by itself when it needs it. The user
+  loses only time.
+- **Review** means deleting can lose data, break the tool until something is reinstalled, or remove
+  something the user installed on purpose. For example, Podman's folder contains its whole virtual
+  machine.
+- **One alias has one group.** If an app has both kinds of data, it gets two aliases, such as
+  `spotify` and `spotify-offline`.
+- **Size is not the same as reclaimable space.** The output must not call the total "can be freed".
+- **Paths must not overlap.** If one listed path contains another, the total counts it twice.
+
+### Discovered folders
+
+Other users have other apps, so `stats` also looks at each folder directly inside
+`~/Library/Caches` and `~/.cache`. A folder is shown when all of these are true:
+
+- It uses at least 100 MiB.
+- Its name doesn't start with `com.apple.`, because macOS manages those caches.
+- It is not a known app's path and doesn't contain one. For example, `Google` is skipped because it
+  contains the `chrome` path. This avoids counting data twice, but hides anything else in `Google`.
+
+Discovered folders are shown by folder name. They have no alias and no safety group, because `sweep`
+doesn't know what is in them.
 
 ## Output
 
 Example with made-up sizes:
 
 ```text
-Podman                     12.0 GiB  ██████████████████████████████  60.0%
-Spotify                     6.0 GiB  ███████████████                 30.0%
-npm cache                   1.5 GiB  ████                             7.5%
-VS Code cached extensions   0.5 GiB  █                                2.5%
+Safe to clean (rebuilt automatically)
+  spotify      6.0 GiB  ████████████████████            30.0%
+  chrome       3.0 GiB  ██████████                      15.0%
+  npm          1.0 GiB  ███                              5.0%
 
-Total                      20.0 GiB
+Review first (may lose data or need a reinstall)
+  podman       9.0 GiB  ██████████████████████████████  45.0%
+
+Other caches found (not recognized)
+  typescript   1.0 GiB  ███                              5.0%
+
+Total         20.0 GiB
 ```
 
 ## Requirements
 
 ### Measuring
 
-1. A folder's size is the sum of everything inside it, at any depth.
+1. A folder's size is the sum of everything inside it, at any depth. An app's size is the sum of its
+   paths.
 2. Size means **space allocated on disk**, as `du` reports it, not file length. VM disk images used
    by Podman and Docker can be sparse, so their length can be far larger than the space they use.
 3. Symlinks are not followed, whether inside a folder or as the listed folder itself. Following
    them could count data outside the folder or loop forever.
-4. A file with several hard links inside one folder is counted once, as `du` does.
+4. A file with several hard links inside one app is counted once, as `du` does.
 
 ### Displaying
 
-5. Rows are sorted by size, largest first. Equal sizes are sorted by name.
+5. Groups appear in the order safe, review, discovered. A group with no rows is not shown. Inside a
+   group, rows are sorted by size, largest first. Equal sizes are sorted by name.
 6. Sorting uses the exact byte count, not the formatted text.
 7. Sizes use binary units (B, KiB, MiB, GiB, TiB) with one decimal place; plain bytes have none.
-8. The largest folder gets a full bar of 30 characters. Other bars are proportional to it.
-9. Any folder larger than zero gets at least one bar character.
-10. The percentage is the folder's share of the total, with one decimal place.
-11. Columns stay aligned for any name and size.
+8. The largest row in the whole output gets a full bar of 30 characters. All other bars, in every
+   group, are proportional to it.
+9. Any row larger than zero gets at least one bar character.
+10. The percentage is the row's share of the total, with one decimal place.
+11. Columns stay aligned across all groups, for any name and size.
 12. The last line shows the total.
 
 ### Missing folders and errors
 
-13. A missing folder is skipped silently: not everyone has every tool installed.
+13. A missing path is skipped silently: not everyone has every tool installed. An app is not shown if
+    none of its paths exist.
 14. If something inside a folder can't be read, the scan continues. The row is marked as incomplete,
     and a warning with the path goes to stderr.
 15. If no folders are found, or all are empty, print a short message instead of a table. There must
@@ -87,25 +126,33 @@ Total                      20.0 GiB
 
 - Argument handling, usage text and unknown commands: see
   [feature-cli-commands.spec.md](feature-cli-commands.spec.md)
-- Deleting anything or running cleanup commands such as `npm cache clean` or `podman system prune`
+- Deleting anything: see [feature-clean.spec.md](feature-clean.spec.md)
 - Selecting folders interactively
-- User configuration of the folder list
+- User configuration, such as adding aliases or changing the 100 MiB limit
+- Discovery outside `~/Library/Caches` and `~/.cache`
 - Colors, progress indicators and parallel scanning
 
 ## Acceptance criteria
 
-- [ ] `cargo run -- stats` prints the existing folders from the list, largest first, with bars and a total.
-- [ ] Each size matches `du -sk <path>`, allowing for rounding and files changing during the scan.
+- [ ] `cargo run -- stats` prints the installed known apps in their groups, largest first, with
+      bars and a total.
+- [ ] An app with several paths has one row with their combined size.
+- [ ] A large unknown folder in `~/Library/Caches` is listed as discovered. A small one, a
+      `com.apple.*` one and one that contains a known path are not.
+- [ ] Each size matches `du -sk` for the same paths, allowing for rounding and files changing
+      during the scan.
 - [ ] A missing folder causes no error and no row.
 - [ ] A symlink to a large folder outside the scanned one does not increase the size.
 - [ ] An unreadable subfolder gives a warning and an incomplete row, not a crash.
-- [ ] Tests cover sorting, size formatting, bar length and percentages, including zero values.
+- [ ] Tests cover grouping, discovery rules, sorting, size formatting, bar length and percentages,
+      including zero values.
 - [ ] Scan tests use temporary folders, not the real home directory.
 - [ ] `cargo test` and `cargo clippy --all-targets` pass without warnings.
 
 ## Open questions
 
-1. **Broad locations:** should there also be a "top N" view of `~/Library/Caches` and similar, like
-   the `du ... | head` commands? Proposal: a separate feature, because it overlaps with this list.
-2. **PlatformIO:** measure all of `~/.platformio`, or only `~/.platformio/.cache`? The whole folder
-   also holds installed toolchains. Proposal: the whole folder, since this feature only shows sizes.
+1. **PlatformIO:** measure all of `~/.platformio`, or only `~/.platformio/.cache`? The whole folder
+   also holds installed toolchains. Proposal: the whole folder, in the review group.
+2. **Site data in Chrome and Slack:** `Service Worker/CacheStorage` can be several GiB, but may hold
+   offline data. In Chrome it is also inside each profile, so a fixed path is not enough. Proposal:
+   add it later as separate review aliases.
