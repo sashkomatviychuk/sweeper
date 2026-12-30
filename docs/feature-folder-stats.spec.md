@@ -77,19 +77,19 @@ Example with made-up sizes:
 
 ```text
 Safe to clean (rebuilt automatically)
-  spotify      6.0 GiB  ████████████████████            30.0%
-  chrome       3.0 GiB  ██████████                      15.0%
-  npm          1.0 GiB  ███                              5.0%
+  spotify      6.0 GiB  ▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇            30.0%
+  chrome       3.0 GiB  ▇▇▇▇▇▇▇▇▇▇                      15.0%
+  npm          1.0 GiB  ▇▇▇                              5.0%
 
 Review first (may lose data or need a reinstall)
-  podman       9.0 GiB  ██████████████████████████████  45.0%
+  podman       9.0 GiB  ▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇  45.0%
 
 Other caches found (not recognized)
-  typescript   1.0 GiB  ███                              5.0%
+  typescript   1.0 GiB  ▇▇▇                              5.0%
 
 2 apps under 100 MiB not shown
 
-Total         20.0 GiB
+  Total       20.0 GiB
 ```
 
 ## Requirements
