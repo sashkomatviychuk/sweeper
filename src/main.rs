@@ -30,6 +30,13 @@ struct KnownApp {
     paths: &'static [&'static str],
 }
 
+#[derive(Debug)]
+struct Summary {
+    total: u64,
+    largest_size: u64,
+    alias_width: usize,
+}
+
 #[derive(Debug, PartialEq)]
 struct AppStats {
     alias: &'static str,
@@ -144,6 +151,9 @@ const KNOWN_APPS: &[KnownApp] = &[
 ];
 
 const MIN_SHOWN_BYTES: u64 = 100 * 1024 * 1024;
+const MIN_BAR_WIDTH: usize = 1;
+const MAX_BAR_WIDTH: usize = 30;
+const MIN_ALIAS_WIDTH: usize = 5;
 
 const UNITS: [&str; 5] = ["B", "KiB", "MiB", "GiB", "TiB"];
 
@@ -187,16 +197,27 @@ fn dir_size(path: &Path) -> std::io::Result<u64> {
     Ok(total_size)
 }
 
-fn print_group_stats(apps_stats: &[AppStats], group: SafetyGroup) {
+fn print_group_stats(apps_stats: &[AppStats], group: SafetyGroup, summary: &Summary) {
     let group_stats: Vec<&AppStats> = filter_by_group(apps_stats, group);
 
     if group_stats.is_empty() {
         return;
     }
 
+    let alias_width = summary.alias_width;
+
     println!("{}", group.label());
     for stats in group_stats {
-        println!("{} | {}", stats.alias, format_size(stats.size));
+        let length = bar_width(stats.size, summary.largest_size);
+        let bar = "▇".repeat(length);
+
+        println!(
+            "  {:<alias_width$} {:>10}   {:<30} {:>6.1}%",
+            stats.alias,
+            format_size(stats.size),
+            bar,
+            percentage(stats.size, summary.total)
+        );
     }
     println!();
 }
@@ -218,6 +239,33 @@ fn get_total_size(apps_stats: &[AppStats]) -> u64 {
     apps_stats.iter().map(|s| s.size).sum()
 }
 
+fn largest_size(apps_stats: &[AppStats]) -> u64 {
+    apps_stats.iter().map(|s| s.size).max().unwrap_or(0)
+}
+
+fn longest_alias_length(apps_stats: &[AppStats]) -> usize {
+    apps_stats
+        .iter()
+        .map(|s| s.alias.chars().count())
+        .max()
+        .unwrap_or(0)
+}
+
+fn build_stats_summary(apps_stats: &[AppStats]) -> Summary {
+    Summary {
+        total: get_total_size(apps_stats),
+        largest_size: largest_size(apps_stats),
+        alias_width: MIN_ALIAS_WIDTH.max(longest_alias_length(apps_stats)),
+    }
+}
+
+fn percentage(size: u64, total: u64) -> f64 {
+    if total == 0 {
+        return 0.0;
+    }
+    100.0 * (size as f64 / total as f64)
+}
+
 fn format_size(bytes: u64) -> String {
     let mut n = bytes as f64;
     let mut steps = 0;
@@ -232,6 +280,17 @@ fn format_size(bytes: u64) -> String {
     }
 
     format!("{:.1} {}", n, UNITS[steps])
+}
+
+fn bar_width(size: u64, largest: u64) -> usize {
+    if largest == 0 || size == 0 {
+        return 0;
+    }
+
+    let ratio = size as f64 / largest as f64;
+    let bar_length = ratio * MAX_BAR_WIDTH as f64;
+
+    MIN_BAR_WIDTH.max(bar_length as usize)
 }
 
 // command handlers
@@ -289,10 +348,13 @@ fn stats() -> ExitCode {
     }
 
     sort_stats(&mut apps_stats);
-    let total = format_size(get_total_size(&apps_stats));
 
-    print_group_stats(&apps_stats, SafetyGroup::Safe);
-    print_group_stats(&apps_stats, SafetyGroup::Review);
+    let summary = build_stats_summary(&apps_stats);
+    let formatted_total_size = format_size(summary.total);
+    let alias_width = summary.alias_width;
+
+    print_group_stats(&apps_stats, SafetyGroup::Safe, &summary);
+    print_group_stats(&apps_stats, SafetyGroup::Review, &summary);
 
     if small_apps_count > 0 {
         let word = if small_apps_count == 1 { "app" } else { "apps" };
@@ -300,7 +362,7 @@ fn stats() -> ExitCode {
         println!();
     }
 
-    println!("Total | {total}");
+    println!("  {:<alias_width$} {:>10}", "Total", formatted_total_size);
 
     ExitCode::SUCCESS
 }
@@ -497,6 +559,65 @@ mod tests {
     }
 
     #[test]
+    fn largest_size_is_found_in_any_position() {
+        // prepare: rows from both groups, with the largest one in the middle
+        // call: largest_size
+        // check: the result is the size of the middle row
+        let apps_stats: &[AppStats] = &[
+            row("spotify", SafetyGroup::Safe, 120_000),
+            row("podman", SafetyGroup::Review, 1_000_000),
+            row("google", SafetyGroup::Safe, 100_000),
+        ];
+        let largest = largest_size(apps_stats);
+        assert_eq!(largest, 1_000_000);
+    }
+
+    #[test]
+    fn largest_size_of_no_rows_is_zero() {
+        // call and check: largest_size of an empty list, &[]
+        let largest = largest_size(&[]);
+        assert_eq!(largest, 0);
+    }
+
+    #[test]
+    fn longest_alias_length_is_found_in_any_position() {
+        // prepare: rows from both groups, with the longest alias in the middle
+        // prepare: give the longest alias a small size, so size can't affect the result
+        // call: longest_alias_length
+        // check: the result is the number of characters in the middle alias
+        let apps_stats: &[AppStats] = &[
+            row("spotify", SafetyGroup::Safe, 120_000),
+            row("podman-large-name", SafetyGroup::Review, 50_000),
+            row("google", SafetyGroup::Safe, 100_000),
+        ];
+        let longest = longest_alias_length(apps_stats);
+        assert_eq!(longest, 17);
+    }
+
+    #[test]
+    fn longest_alias_length_of_no_rows_is_zero() {
+        // call and check: longest_alias_length of an empty list, &[]
+        let longest = longest_alias_length(&[]);
+        assert_eq!(longest, 0);
+    }
+
+    #[test]
+    fn summary_uses_minimum_alias_width() {
+        // prepare: one row with the short alias "uv"
+        // call: build_stats_summary
+        // check: alias_width is 5, the length of "Total"
+        let apps_stats: &[AppStats] = &[
+            row("uv", SafetyGroup::Safe, 120_000),
+            row("npm", SafetyGroup::Safe, 180_000),
+        ];
+        let summary = build_stats_summary(apps_stats);
+
+        assert_eq!(summary.alias_width, 5);
+        assert_eq!(summary.total, 300_000);
+        assert_eq!(summary.largest_size, 180_000);
+    }
+
+    #[test]
     fn formats_bytes_without_decimals() {
         // check: 0 gives "0 B"
         // check: 1023, the last value before KiB, gives "1023 B"
@@ -526,5 +647,61 @@ mod tests {
     fn formats_largest_size_in_tib() {
         // check: u64::MAX gives "16777216.0 TiB" and does not panic
         assert_eq!(format_size(u64::MAX), "16777216.0 TiB");
+    }
+
+    #[test]
+    fn bar_is_full_for_largest_size() {
+        // check: size 9 with largest 9 gives 30
+        let bar_len = bar_width(9, 9);
+        assert_eq!(bar_len, 30);
+    }
+
+    #[test]
+    fn bar_is_proportional_to_largest_size() {
+        // check: size 3 with largest 9 gives 10
+        let bar_len = bar_width(3, 9);
+        assert_eq!(bar_len, 10);
+    }
+
+    #[test]
+    fn bar_has_at_least_one_character() {
+        // check: size 1 with largest 1_000_000 gives 1
+        let bar_len = bar_width(1, 1_000_000);
+        assert_eq!(bar_len, 1);
+    }
+
+    #[test]
+    fn bar_is_empty_for_zero_size() {
+        // check: size 0 with largest 9 gives 0
+        // check: size 0 with largest 0 gives 0 and does not panic
+        let bar_len = bar_width(0, 9);
+        assert_eq!(bar_len, 0);
+
+        let bar_len = bar_width(0, 0);
+        assert_eq!(bar_len, 0);
+    }
+
+    #[test]
+    fn percentage_of_half_is_50() {
+        // check: size 50 with total 100 gives 50.0
+        assert_eq!(percentage(50, 100), 50.0);
+    }
+
+    #[test]
+    fn percentage_of_whole_total_is_100() {
+        // check: size 100 with total 100 gives 100.0
+        assert_eq!(percentage(100, 100), 100.0);
+    }
+
+    #[test]
+    fn percentage_of_zero_size_is_zero() {
+        // check: size 0 with total 100 gives 0.0
+        assert_eq!(percentage(0, 100), 0.0);
+    }
+
+    #[test]
+    fn percentage_of_zero_total_is_zero() {
+        // check: size 0 with total 0 gives 0.0, not NaN
+        assert_eq!(percentage(0, 0), 0.0);
     }
 }
