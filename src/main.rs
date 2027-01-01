@@ -1,5 +1,6 @@
+use std::io::ErrorKind;
 use std::os::unix::fs::MetadataExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::{env, fs};
 
@@ -24,6 +25,21 @@ impl SafetyGroup {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum RowGroup {
+    KnownApp(SafetyGroup),
+    Discovered,
+}
+
+impl RowGroup {
+    fn label(self) -> &'static str {
+        match self {
+            RowGroup::KnownApp(group) => group.label(),
+            RowGroup::Discovered => "Other caches found (not recognized)",
+        }
+    }
+}
+
 struct KnownApp {
     alias: &'static str,
     group: SafetyGroup,
@@ -39,8 +55,8 @@ struct Summary {
 
 #[derive(Debug, PartialEq)]
 struct AppStats {
-    alias: &'static str,
-    group: SafetyGroup,
+    alias: String,
+    group: RowGroup,
     size: u64,
 }
 
@@ -197,7 +213,38 @@ fn dir_size(path: &Path) -> std::io::Result<u64> {
     Ok(total_size)
 }
 
-fn print_group_stats(apps_stats: &[AppStats], group: SafetyGroup, summary: &Summary) {
+fn list_dir(path: &Path) -> std::io::Result<Vec<PathBuf>> {
+    let entries = fs::read_dir(path)?;
+    let mut result: Vec<PathBuf> = vec![];
+
+    for entry in entries {
+        let entry = entry?;
+        let file_type = entry.file_type()?;
+        if file_type.is_dir() {
+            result.push(entry.path());
+        }
+    }
+
+    Ok(result)
+}
+
+fn is_apple_cache(path: &Path) -> bool {
+    let Some(folder_name) = path.file_name() else {
+        return false;
+    };
+    folder_name.to_string_lossy().starts_with("com.apple.")
+}
+
+fn contains_known_app(known_paths: &[PathBuf], path: &Path) -> bool {
+    for known_path in known_paths {
+        if known_path.starts_with(path) {
+            return true;
+        }
+    }
+    false
+}
+
+fn print_group_stats(apps_stats: &[AppStats], group: RowGroup, summary: &Summary) {
     let group_stats: Vec<&AppStats> = filter_by_group(apps_stats, group);
 
     if group_stats.is_empty() {
@@ -222,7 +269,7 @@ fn print_group_stats(apps_stats: &[AppStats], group: SafetyGroup, summary: &Summ
     println!();
 }
 
-fn filter_by_group(apps_stats: &[AppStats], group: SafetyGroup) -> Vec<&AppStats> {
+fn filter_by_group(apps_stats: &[AppStats], group: RowGroup) -> Vec<&AppStats> {
     apps_stats.iter().filter(|s| s.group == group).collect()
 }
 
@@ -231,7 +278,7 @@ fn sort_stats(apps_stats: &mut [AppStats]) {
         a.group
             .cmp(&b.group)
             .then_with(|| b.size.cmp(&a.size))
-            .then_with(|| a.alias.cmp(b.alias))
+            .then_with(|| a.alias.cmp(&b.alias))
     });
 }
 
@@ -264,6 +311,10 @@ fn percentage(size: u64, total: u64) -> f64 {
         return 0.0;
     }
     100.0 * (size as f64 / total as f64)
+}
+
+fn is_large_enough(size: u64) -> bool {
+    size >= MIN_SHOWN_BYTES
 }
 
 fn format_size(bytes: u64) -> String {
@@ -309,6 +360,60 @@ fn stats() -> ExitCode {
     let mut apps_stats: Vec<AppStats> = vec![];
     let mut small_apps_count = 0;
 
+    let other_caches: [PathBuf; 2] = [home_dir.join("Library/Caches"), home_dir.join(".cache")];
+    let mut known_apps_paths: Vec<PathBuf> = vec![];
+
+    for app in KNOWN_APPS {
+        for path in app.paths {
+            let joined = home_dir.join(path);
+            known_apps_paths.push(joined);
+        }
+    }
+
+    for cache_folder in other_caches {
+        let result = list_dir(&cache_folder);
+        match result {
+            Ok(caches) => {
+                for cache in caches {
+                    if is_apple_cache(&cache) {
+                        continue;
+                    }
+                    if contains_known_app(&known_apps_paths, &cache) {
+                        continue;
+                    }
+
+                    let cache_size = match dir_size(&cache) {
+                        Ok(size) => size,
+                        Err(err) => {
+                            eprintln!("Error occurred {err} for path {}", cache.display());
+                            continue;
+                        }
+                    };
+
+                    if !is_large_enough(cache_size) {
+                        continue;
+                    }
+
+                    let Some(alias) = cache.file_name() else {
+                        continue;
+                    };
+                    let alias = alias.to_string_lossy().into_owned();
+
+                    apps_stats.push(AppStats {
+                        alias,
+                        group: RowGroup::Discovered,
+                        size: cache_size,
+                    });
+                }
+            }
+            Err(err) if err.kind() == ErrorKind::NotFound => {}
+            Err(err) => eprintln!(
+                "Unexpected error when reading {}: {err}",
+                cache_folder.display()
+            ),
+        }
+    }
+
     for app in KNOWN_APPS {
         let mut paths = vec![];
         let mut app_size = 0;
@@ -335,14 +440,14 @@ fn stats() -> ExitCode {
             }
         }
 
-        if app_size < MIN_SHOWN_BYTES {
+        if !is_large_enough(app_size) {
             small_apps_count += 1;
             continue;
         }
 
         apps_stats.push(AppStats {
-            alias: app.alias,
-            group: app.group,
+            alias: app.alias.to_string(),
+            group: RowGroup::KnownApp(app.group),
             size: app_size,
         });
     }
@@ -353,8 +458,13 @@ fn stats() -> ExitCode {
     let formatted_total_size = format_size(summary.total);
     let alias_width = summary.alias_width;
 
-    print_group_stats(&apps_stats, SafetyGroup::Safe, &summary);
-    print_group_stats(&apps_stats, SafetyGroup::Review, &summary);
+    print_group_stats(&apps_stats, RowGroup::KnownApp(SafetyGroup::Safe), &summary);
+    print_group_stats(
+        &apps_stats,
+        RowGroup::KnownApp(SafetyGroup::Review),
+        &summary,
+    );
+    print_group_stats(&apps_stats, RowGroup::Discovered, &summary);
 
     if small_apps_count > 0 {
         let word = if small_apps_count == 1 { "app" } else { "apps" };
@@ -440,8 +550,12 @@ mod tests {
     }
 
     // Builds one row, so the tests stay short.
-    fn row(alias: &'static str, group: SafetyGroup, size: u64) -> AppStats {
-        AppStats { alias, group, size }
+    fn row(alias: &'static str, group: RowGroup, size: u64) -> AppStats {
+        AppStats {
+            alias: alias.to_string(),
+            group,
+            size,
+        }
     }
 
     #[test]
@@ -450,12 +564,20 @@ mod tests {
         // call: filter_by_group with SafetyGroup::Safe
         // check: only the two safe aliases are returned
         let apps_stats: &[AppStats] = &[
-            row("spotify", SafetyGroup::Safe, 120_000_000),
-            row("google", SafetyGroup::Safe, 110_000_000),
-            row("app1", SafetyGroup::Review, 1_000_000_000),
+            row(
+                "spotify",
+                RowGroup::KnownApp(SafetyGroup::Safe),
+                120_000_000,
+            ),
+            row("google", RowGroup::KnownApp(SafetyGroup::Safe), 110_000_000),
+            row(
+                "app1",
+                RowGroup::KnownApp(SafetyGroup::Review),
+                1_000_000_000,
+            ),
         ];
 
-        let result = filter_by_group(apps_stats, SafetyGroup::Safe);
+        let result = filter_by_group(apps_stats, RowGroup::KnownApp(SafetyGroup::Safe));
 
         assert_eq!(result, [&apps_stats[0], &apps_stats[1]]);
     }
@@ -465,9 +587,13 @@ mod tests {
         // prepare: only safe rows
         // call: filter_by_group with SafetyGroup::Review
         // check: the result is empty
-        let apps_stats: &[AppStats] = &[row("spotify", SafetyGroup::Safe, 1_000_000_000)];
+        let apps_stats: &[AppStats] = &[row(
+            "spotify",
+            RowGroup::KnownApp(SafetyGroup::Safe),
+            1_000_000_000,
+        )];
 
-        let result = filter_by_group(apps_stats, SafetyGroup::Review);
+        let result = filter_by_group(apps_stats, RowGroup::KnownApp(SafetyGroup::Review));
 
         assert!(result.is_empty());
     }
@@ -478,21 +604,46 @@ mod tests {
         // call: sort_stats
         // check: the safe alias comes first
         let mut apps_stats = [
-            row("app1", SafetyGroup::Review, 1_000_000),
-            row("app2", SafetyGroup::Review, 150_000),
-            row("spotify", SafetyGroup::Safe, 120_000),
-            row("google", SafetyGroup::Safe, 170_000),
+            row("app1", RowGroup::KnownApp(SafetyGroup::Review), 1_000_000),
+            row("app2", RowGroup::KnownApp(SafetyGroup::Review), 150_000),
+            row("spotify", RowGroup::KnownApp(SafetyGroup::Safe), 120_000),
+            row("google", RowGroup::KnownApp(SafetyGroup::Safe), 170_000),
+            row("some_app1", RowGroup::Discovered, 100_000),
         ];
 
         sort_stats(&mut apps_stats);
-        let groups: Vec<SafetyGroup> = apps_stats.iter().map(|s| s.group).collect();
+        let groups: Vec<RowGroup> = apps_stats.iter().map(|s| s.group).collect();
         assert_eq!(
             groups,
             [
-                SafetyGroup::Safe,
-                SafetyGroup::Safe,
-                SafetyGroup::Review,
-                SafetyGroup::Review
+                RowGroup::KnownApp(SafetyGroup::Safe),
+                RowGroup::KnownApp(SafetyGroup::Safe),
+                RowGroup::KnownApp(SafetyGroup::Review),
+                RowGroup::KnownApp(SafetyGroup::Review),
+                RowGroup::Discovered,
+            ]
+        );
+    }
+
+    #[test]
+    fn sorts_discovered_after_known_apps() {
+        // prepare: a large discovered row first, then a small review row and a small safe row
+        // call: sort_stats
+        // check: the groups are in the order safe, review, discovered
+        let mut apps_stats = [
+            row("some_app1", RowGroup::Discovered, 1_100_000),
+            row("podman", RowGroup::KnownApp(SafetyGroup::Review), 1_000_000),
+            row("spotify", RowGroup::KnownApp(SafetyGroup::Safe), 120_000),
+        ];
+
+        sort_stats(&mut apps_stats);
+        let groups: Vec<RowGroup> = apps_stats.iter().map(|s| s.group).collect();
+        assert_eq!(
+            groups,
+            [
+                RowGroup::KnownApp(SafetyGroup::Safe),
+                RowGroup::KnownApp(SafetyGroup::Review),
+                RowGroup::Discovered,
             ]
         );
     }
@@ -503,10 +654,10 @@ mod tests {
         // call: sort_stats
         // check: aliases go from the largest size to the smallest
         let mut apps_stats = [
-            row("app1", SafetyGroup::Safe, 900_000),
-            row("app2", SafetyGroup::Safe, 100_000),
-            row("spotify", SafetyGroup::Safe, 120_000),
-            row("google", SafetyGroup::Safe, 1_070_000),
+            row("app1", RowGroup::KnownApp(SafetyGroup::Safe), 900_000),
+            row("app2", RowGroup::KnownApp(SafetyGroup::Safe), 100_000),
+            row("spotify", RowGroup::KnownApp(SafetyGroup::Safe), 120_000),
+            row("google", RowGroup::KnownApp(SafetyGroup::Safe), 1_070_000),
         ];
 
         sort_stats(&mut apps_stats);
@@ -522,15 +673,15 @@ mod tests {
         // call: sort_stats
         // check: aliases go from A to Z
         let mut apps_stats = [
-            row("spotify", SafetyGroup::Safe, 100_000),
-            row("app1", SafetyGroup::Safe, 100_000),
-            row("bapp", SafetyGroup::Safe, 100_000),
-            row("google", SafetyGroup::Safe, 1_070_000),
+            row("spotify", RowGroup::KnownApp(SafetyGroup::Safe), 100_000),
+            row("app1", RowGroup::KnownApp(SafetyGroup::Safe), 100_000),
+            row("bapp", RowGroup::KnownApp(SafetyGroup::Safe), 100_000),
+            row("google", RowGroup::KnownApp(SafetyGroup::Safe), 1_070_000),
         ];
 
         sort_stats(&mut apps_stats);
 
-        let aliases: Vec<&str> = apps_stats.iter().map(|s| s.alias).collect();
+        let aliases: Vec<&str> = apps_stats.iter().map(|s| s.alias.as_str()).collect();
 
         assert_eq!(aliases, ["google", "app1", "bapp", "spotify"]);
     }
@@ -540,9 +691,9 @@ mod tests {
         // prepare: rows from both groups
         // call and check: get_total_size returns the sum
         let apps_stats: &[AppStats] = &[
-            row("spotify", SafetyGroup::Safe, 120_000),
-            row("google", SafetyGroup::Safe, 100_000),
-            row("big", SafetyGroup::Review, 1_000_000),
+            row("spotify", RowGroup::KnownApp(SafetyGroup::Safe), 120_000),
+            row("google", RowGroup::KnownApp(SafetyGroup::Safe), 100_000),
+            row("big", RowGroup::KnownApp(SafetyGroup::Review), 1_000_000),
         ];
 
         let total = get_total_size(apps_stats);
@@ -564,9 +715,9 @@ mod tests {
         // call: largest_size
         // check: the result is the size of the middle row
         let apps_stats: &[AppStats] = &[
-            row("spotify", SafetyGroup::Safe, 120_000),
-            row("podman", SafetyGroup::Review, 1_000_000),
-            row("google", SafetyGroup::Safe, 100_000),
+            row("spotify", RowGroup::KnownApp(SafetyGroup::Safe), 120_000),
+            row("podman", RowGroup::KnownApp(SafetyGroup::Review), 1_000_000),
+            row("google", RowGroup::KnownApp(SafetyGroup::Safe), 100_000),
         ];
         let largest = largest_size(apps_stats);
         assert_eq!(largest, 1_000_000);
@@ -586,9 +737,13 @@ mod tests {
         // call: longest_alias_length
         // check: the result is the number of characters in the middle alias
         let apps_stats: &[AppStats] = &[
-            row("spotify", SafetyGroup::Safe, 120_000),
-            row("podman-large-name", SafetyGroup::Review, 50_000),
-            row("google", SafetyGroup::Safe, 100_000),
+            row("spotify", RowGroup::KnownApp(SafetyGroup::Safe), 120_000),
+            row(
+                "podman-large-name",
+                RowGroup::KnownApp(SafetyGroup::Review),
+                50_000,
+            ),
+            row("google", RowGroup::KnownApp(SafetyGroup::Safe), 100_000),
         ];
         let longest = longest_alias_length(apps_stats);
         assert_eq!(longest, 17);
@@ -607,8 +762,8 @@ mod tests {
         // call: build_stats_summary
         // check: alias_width is 5, the length of "Total"
         let apps_stats: &[AppStats] = &[
-            row("uv", SafetyGroup::Safe, 120_000),
-            row("npm", SafetyGroup::Safe, 180_000),
+            row("uv", RowGroup::KnownApp(SafetyGroup::Safe), 120_000),
+            row("npm", RowGroup::KnownApp(SafetyGroup::Safe), 180_000),
         ];
         let summary = build_stats_summary(apps_stats);
 
@@ -703,5 +858,106 @@ mod tests {
     fn percentage_of_zero_total_is_zero() {
         // check: size 0 with total 0 gives 0.0, not NaN
         assert_eq!(percentage(0, 0), 0.0);
+    }
+
+    #[test]
+    fn apple_cache_is_detected_by_prefix() {
+        // check: "Library/Caches/com.apple.Safari" gives true
+        assert!(is_apple_cache(Path::new("Library/Caches/com.apple.Safari")));
+    }
+
+    #[test]
+    fn other_folders_are_not_apple_caches() {
+        // check: "Library/Caches/com.google.Keystone" gives false
+        // check: "Library/Caches/com.applesauce" gives false, the dot after "apple" matters
+        // check: "Library/Caches/backup.com.apple.Safari" gives false, the prefix must come first
+        assert!(!is_apple_cache(Path::new(
+            "Library/Caches/com.google.Keystone"
+        )),);
+        assert!(!is_apple_cache(Path::new("Library/Caches/com.applesauce")),);
+        assert!(!is_apple_cache(Path::new(
+            "Library/Caches/backup.com.apple.Safari"
+        )),);
+    }
+
+    #[test]
+    fn path_without_name_is_not_apple_cache() {
+        // check: "/" gives false and does not panic
+        assert!(!is_apple_cache(Path::new("/")));
+    }
+
+    #[test]
+    fn known_path_itself_is_known() {
+        // prepare: a list with "/Users/test/Library/Caches/pip"
+        // check: "/Users/test/Library/Caches/pip" gives true
+        let known_apps_paths = &[PathBuf::from("/Users/test/Library/Caches/pip")];
+        let path = Path::new("/Users/test/Library/Caches/pip");
+
+        assert!(contains_known_app(known_apps_paths, path));
+    }
+
+    #[test]
+    fn folder_containing_known_path_is_known() {
+        // prepare: a list with ".../pip" first, then ".../Google/Chrome"
+        // check: ".../Google" gives true, so every path in the list is checked
+        let known_apps_paths = &[
+            PathBuf::from("/Users/test/Library/Caches/pip"),
+            PathBuf::from("/Users/test/Library/Caches/Google/Chrome"),
+        ];
+        let path = Path::new("/Users/test/Library/Caches/Google");
+
+        assert!(contains_known_app(known_apps_paths, path));
+    }
+
+    #[test]
+    fn folder_with_similar_name_is_not_known() {
+        // prepare: a list with ".../pip"
+        // check: ".../pip-tools" gives false, whole names are compared, not text
+        let known_apps_paths = &[PathBuf::from("/Users/test/Library/Caches/pip")];
+        let path = Path::new("/Users/test/Library/Caches/pip-tools");
+
+        assert!(!contains_known_app(known_apps_paths, path));
+    }
+
+    #[test]
+    fn unrelated_folder_is_not_known() {
+        // prepare: a list with ".../pip" and ".../Google/Chrome"
+        // check: ".../typescript" gives false
+        let known_apps_paths = &[
+            PathBuf::from("/Users/test/Library/Caches/pip"),
+            PathBuf::from("/Users/test/Library/Caches/Google/Chrome"),
+        ];
+        let path = Path::new("/Users/test/Library/Caches/typescript");
+
+        assert!(!contains_known_app(known_apps_paths, path));
+    }
+
+    #[test]
+    fn nothing_is_known_with_empty_list() {
+        // call and check: an empty list, &[], gives false for any folder
+        let known_apps_paths = &[];
+        let path = Path::new("/Users/test/Library/Caches/typescript");
+
+        assert!(!contains_known_app(known_apps_paths, path));
+    }
+
+    #[test]
+    fn size_under_limit_is_not_large_enough() {
+        // check: MIN_SHOWN_BYTES - 1 gives false
+        // check: 0 gives false
+        assert!(!is_large_enough(0));
+        assert!(!is_large_enough(MIN_SHOWN_BYTES - 1));
+    }
+
+    #[test]
+    fn size_equal_to_limit_is_large_enough() {
+        // check: MIN_SHOWN_BYTES gives true, exactly 100 MiB is shown
+        assert!(is_large_enough(MIN_SHOWN_BYTES));
+    }
+
+    #[test]
+    fn size_over_limit_is_large_enough() {
+        // check: MIN_SHOWN_BYTES + 1 gives true
+        assert!(is_large_enough(MIN_SHOWN_BYTES + 1));
     }
 }
