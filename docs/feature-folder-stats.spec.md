@@ -92,6 +92,19 @@ Other caches found (not recognized)
   Total       20.0 GiB
 ```
 
+If some folders can't be read, their rows get a `*`, and a line says how many there are:
+
+```text
+Safe to clean (rebuilt automatically)
+  spotify      6.0 GiB  ▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇  75.0%
+  teams      * 2.0 GiB  ▇▇▇▇▇▇▇▇▇▇                      25.0%
+
+1 app under 100 MiB not shown
+3 folders could not be read, so sizes marked * may be larger
+
+  Total        8.0 GiB
+```
+
 ## Requirements
 
 ### Measuring
@@ -126,13 +139,21 @@ Other caches found (not recognized)
 
 15. A missing path is skipped silently: not everyone has every tool installed. An app is not shown if
     none of its paths exist.
-16. If something inside a folder can't be read, the scan continues. The row is marked as incomplete,
-    and a warning with the path goes to stderr. An incomplete row is always shown, even under
-    100 MiB, because its real size is unknown.
-17. If there are no rows to show, print a short message instead of a table. The line about
-    skipped apps is still printed if there are any. There must be no division by zero.
-18. If the home directory can't be determined, print an error to stderr and exit with code 1.
-19. Otherwise `sweep stats` exits with code 0, even if some rows are incomplete.
+16. If a folder can't be read, for any reason, the scan continues with the rest. Everything that could
+    be read still counts. No warning is printed during the scan.
+17. Folders that couldn't be read are reported calmly, without paths or system error texts:
+    - A line before the total says how many, such as `1 folder could not be read` or
+      `3 folders could not be read`. It counts every such folder at any depth, including
+      `~/Library/Caches` and `~/.cache` themselves. A missing folder is not counted.
+    - A shown row with such a folder inside has a `*` before its size. If there is at least one, the
+      line ends with `, so sizes marked * may be larger`.
+    - The 100 MiB limit applies to the size that could be read, so a small row stays hidden.
+    - If everything could be read, there is no line and no `*`.
+18. If there are no rows to show, print a short message instead of a table. The line about
+    skipped apps and the line about unread folders are still printed if needed. There must be no
+    division by zero.
+19. If the home directory can't be determined, print an error to stderr and exit with code 1.
+20. Otherwise `sweep stats` exits with code 0, even if some folders could not be read.
 
 ## Out of scope
 
@@ -161,7 +182,9 @@ Other caches found (not recognized)
       "not shown" line. Without such apps, there is no line.
 - [ ] A missing folder causes no error and no row.
 - [ ] A symlink to a large folder outside the scanned one does not increase the size.
-- [ ] An unreadable subfolder gives a warning and an incomplete row, not a crash.
+- [ ] With an unreadable subfolder, the rest of the folder is still measured, the row has a `*`, and
+      the line before the total counts the subfolder. Nothing is printed to stderr.
+- [ ] An unreadable folder without a shown row is counted in the line, but there is no `*`.
 - [ ] Tests cover grouping, the 100 MiB limit, discovery rules, sorting, size formatting, bar
       length and percentages, including zero values.
 - [ ] Scan tests use temporary folders, not the real home directory.
