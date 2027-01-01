@@ -514,6 +514,15 @@ fn stats() -> ExitCode {
     let summary = build_stats_summary(&apps_stats);
     let formatted_total_size = format_size(summary.total);
     let alias_width = summary.alias_width;
+    let is_empty = apps_stats.is_empty();
+    let has_notes = small_apps_count > 0 || unread_dirs_count > 0;
+
+    if is_empty {
+        println!("No large caches found");
+        if has_notes {
+            println!();
+        }
+    }
 
     print_group_stats(&apps_stats, RowGroup::KnownApp(SafetyGroup::Safe), &summary);
     print_group_stats(
@@ -534,11 +543,12 @@ fn stats() -> ExitCode {
         println!("{text}");
     }
 
-    if small_apps_count > 0 || unread_dirs_count > 0 {
-        println!();
+    if !is_empty {
+        if has_notes {
+            println!();
+        }
+        println!("  {:<alias_width$} {:>12}", "Total", formatted_total_size);
     }
-
-    println!("  {:<alias_width$} {:>12}", "Total", formatted_total_size);
 
     ExitCode::SUCCESS
 }
