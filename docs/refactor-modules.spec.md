@@ -18,7 +18,7 @@ This is a **pure refactoring**: what the user sees doesn't change.
 ## When to do it
 
 After discovered folders work, and before the remaining error handling in the stats spec: hard
-links, incomplete rows and the message for an empty table. Those changes mostly belong in one
+links, unread folders and the message for an empty table. Those changes mostly belong in one
 module, so they are easier to make after the split.
 
 ## Target structure
@@ -43,9 +43,9 @@ src/
 | `main` | `main`, `help`, `handle_error` | `cli`, `stats` |
 | `cli` | `Command`, `parse_command`, `HELP_TEXT` | nothing |
 | `apps` | `KnownApp`, `SafetyGroup`, `KNOWN_APPS` | nothing |
-| `disk` | `dir_size` | nothing |
+| `disk` | `measure_dir`, `DirUsage` | nothing |
 | `format` | `format_size`, `UNITS` | nothing |
-| `stats` | `stats`, `AppStats`, `MIN_SHOWN_BYTES`, `filter_by_group`, `sort_stats` | `apps`, `disk`, its submodules |
+| `stats` | `stats`, `AppStats`, `RowGroup`, `MIN_SHOWN_BYTES`, `is_large_enough`, `filter_by_group`, `sort_stats` | `apps`, `disk`, its submodules |
 | `stats::discovery` | the code that lists and chooses unknown folders | `apps`, `disk` |
 | `stats::table` | `Summary` and the functions that fill it, `bar_width`, `percentage`, `print_group_stats`, the width constants | `apps`, `format`, row types from `stats` |
 
