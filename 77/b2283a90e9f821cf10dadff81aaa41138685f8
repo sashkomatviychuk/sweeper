@@ -1,0 +1,24 @@
+docs/refactor-modules.spec.md
+  s_d4cb8b4f5b9e1d::t_2f88ec3b517fca 21,46,48
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "77b2283a90e9f821cf10dadff81aaa41138685f8",
+  "prompts": {},
+  "humans": {
+    "h_9a536fc6e9fdca": {
+      "author": "Oleksandr Matviichuk <sashko1921@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_d4cb8b4f5b9e1d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9aadf733-b560-48a3-8e51-87e24a875931",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Oleksandr Matviichuk <sashko1921@gmail.com>"
+    }
+  }
+}
