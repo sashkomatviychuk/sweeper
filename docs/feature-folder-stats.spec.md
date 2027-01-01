@@ -1,6 +1,6 @@
 # Feature spec: folder stats
 
-**Status:** ready
+**Status:** done
 **Depends on:** [feature-cli-commands.spec.md](feature-cli-commands.spec.md)
 **Needed by:** [feature-clean.spec.md](feature-clean.spec.md)
 
@@ -171,21 +171,21 @@ Safe to clean (rebuilt automatically)
 
 ## Acceptance criteria
 
-- [ ] `cargo run -- stats` prints the installed known apps in their groups, largest first, with
+- [x] `cargo run -- stats` prints the installed known apps in their groups, largest first, with
       bars and a total.
-- [ ] An app with several paths has one row with their combined size.
-- [ ] A large unknown folder in `~/Library/Caches` is listed as discovered. A small one, a
+- [x] An app with several paths has one row with their combined size.
+- [x] A large unknown folder in `~/Library/Caches` is listed as discovered. A small one, a
       `com.apple.*` one and one that contains a known path are not.
-- [ ] Each size matches `du -sk` for the same paths, allowing for rounding and files changing
+- [x] Each size matches `du -sk` for the same paths, allowing for rounding and files changing
       during the scan.
-- [ ] An app under 100 MiB has no row and is not counted in the total, but is counted in the
+- [x] An app under 100 MiB has no row and is not counted in the total, but is counted in the
       "not shown" line. Without such apps, there is no line.
-- [ ] A missing folder causes no error and no row.
-- [ ] A symlink to a large folder outside the scanned one does not increase the size.
-- [ ] With an unreadable subfolder, the rest of the folder is still measured, the row has a `*`, and
+- [x] A missing folder causes no error and no row.
+- [x] A symlink to a large folder outside the scanned one does not increase the size.
+- [x] With an unreadable subfolder, the rest of the folder is still measured, the row has a `*`, and
       the line before the total counts the subfolder. Nothing is printed to stderr.
-- [ ] An unreadable folder without a shown row is counted in the line, but there is no `*`.
-- [ ] Tests cover grouping, the 100 MiB limit, discovery rules, sorting, size formatting, bar
+- [x] An unreadable folder without a shown row is counted in the line, but there is no `*`.
+- [x] Tests cover grouping, the 100 MiB limit, discovery rules, sorting, size formatting, bar
       length and percentages, including zero values.
-- [ ] Scan tests use temporary folders, not the real home directory.
-- [ ] `cargo test` and `cargo clippy --all-targets` pass without warnings.
+- [x] Scan tests use temporary folders, not the real home directory.
+- [x] `cargo test` and `cargo clippy --all-targets` pass without warnings.

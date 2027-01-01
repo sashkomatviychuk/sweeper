@@ -16,11 +16,13 @@ This repo exists so the user can learn Rust by writing the code themselves. Act 
 
 A macOS-only Rust CLI that finds and removes caches and junk files to free up disk space. Planned features (see README.md): show what can be removed and how much space it takes, then remove the items the user selects.
 
-**Status:** early development. Command line handling works; `stats` is still a placeholder. There are no dependencies yet.
+**Status:** early development. Command line handling and `stats` work; nothing is deleted yet. The only dependency is `tempfile`, and only the tests use it.
 
 ## Architecture
 
-Everything is in `src/main.rs`:
+Everything is in `src/main.rs`. `docs/refactor-modules.spec.md` describes how it will be split into modules.
+
+Commands:
 
 - `parse_command` turns the arguments into a `Command` or an error message. It is pure, so the unit tests cover it directly.
 - `main` reads the arguments with `args_os` and only does the routing: it calls one function per command (`help`, `stats`) or `handle_error`.
@@ -28,6 +30,13 @@ Everything is in `src/main.rs`:
 - Extra arguments after a command are ignored for now. They must be rejected before adding any command that deletes files.
 
 To add a command: add a `Command` variant, a word in `parse_command`, a function that returns `ExitCode`, an arm in `main` and a line in `HELP_TEXT`.
+
+How `stats` works:
+
+- It measures the apps in `KNOWN_APPS`, and the folders directly inside `~/Library/Caches` and `~/.cache`. `is_apple_cache` and `contains_known_app` decide which of those folders to skip.
+- `measure_dir` adds up the space on disk. It doesn't follow symlinks inside the folder, but the caller must check that the folder itself isn't one. It never fails: folders that can't be read are counted in `DirUsage`. It counts a hard-linked file once per `seen` set, so each app needs its own set.
+- Each row is an `AppStats`. Its `RowGroup` is either a known app with a `SafetyGroup`, or a discovered folder. Rows are sorted by the order of the enum variants, so don't reorder them.
+- Calculations and text formatting are separate from reading the disk and printing, so they can be tested alone. Scan tests use `tempfile`, never the real home folder.
 
 ## Feature docs
 
