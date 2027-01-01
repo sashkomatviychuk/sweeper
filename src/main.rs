@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::io::ErrorKind;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
@@ -200,7 +201,7 @@ fn parse_command(input: &[String]) -> Result<Command, String> {
     }
 }
 
-fn measure_dir(path: &Path) -> DirUsage {
+fn measure_dir(path: &Path, seen: &mut HashSet<(u64, u64)>) -> DirUsage {
     let mut result = DirUsage {
         unread_dirs: 0,
         size: 0,
@@ -237,12 +238,18 @@ fn measure_dir(path: &Path) -> DirUsage {
         };
 
         if metadata.is_dir() {
-            let read_res = measure_dir(&entry.path());
+            let read_res = measure_dir(&entry.path(), seen);
             result.size += read_res.size;
             result.unread_dirs += read_res.unread_dirs;
         } else {
             let blocks = metadata.blocks();
-            result.size += blocks * 512;
+            let dev = metadata.dev();
+            let ino = metadata.ino();
+            let id = (dev, ino);
+
+            if seen.insert(id) {
+                result.size += blocks * 512;
+            }
         }
     }
 
@@ -441,7 +448,8 @@ fn stats() -> ExitCode {
                         continue;
                     }
 
-                    let usage = measure_dir(&cache);
+                    let mut seen = HashSet::new();
+                    let usage = measure_dir(&cache, &mut seen);
                     let cache_size = usage.size;
                     unread_dirs_count += usage.unread_dirs;
 
@@ -475,6 +483,7 @@ fn stats() -> ExitCode {
         let mut paths = vec![];
         let mut app_size = 0;
         let mut app_unread_dirs = 0;
+        let mut seen = HashSet::new();
 
         for relative in app.paths {
             let path = home_dir.join(relative);
@@ -490,7 +499,7 @@ fn stats() -> ExitCode {
         }
 
         for path in paths {
-            let usage = measure_dir(&path);
+            let usage = measure_dir(&path, &mut seen);
             app_size += usage.size;
             unread_dirs_count += usage.unread_dirs;
             app_unread_dirs += usage.unread_dirs;
