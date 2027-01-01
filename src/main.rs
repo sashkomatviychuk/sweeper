@@ -58,6 +58,7 @@ struct AppStats {
     alias: String,
     group: RowGroup,
     size: u64,
+    is_incomplete: bool,
 }
 
 #[derive(Debug, PartialEq)]
@@ -296,11 +297,13 @@ fn print_group_stats(apps_stats: &[AppStats], group: RowGroup, summary: &Summary
     for stats in group_stats {
         let length = bar_width(stats.size, summary.largest_size);
         let bar = "▇".repeat(length);
+        let mark = if stats.is_incomplete { "* " } else { "" };
+        let size = format!("{mark}{}", format_size(stats.size));
 
         println!(
-            "  {:<alias_width$} {:>10}   {:<30} {:>6.1}%",
+            "  {:<alias_width$} {:>12}   {:<30} {:>6.1}%",
             stats.alias,
-            format_size(stats.size),
+            size,
             bar,
             percentage(stats.size, summary.total)
         );
@@ -372,6 +375,22 @@ fn format_size(bytes: u64) -> String {
     format!("{:.1} {}", n, UNITS[steps])
 }
 
+fn format_unread_dirs(count: usize, has_incomplete: bool) -> Option<String> {
+    if count == 0 {
+        return None;
+    }
+
+    let word = if count == 1 { "folder" } else { "folders" };
+
+    let ending = if has_incomplete {
+        ", so sizes marked * may be larger"
+    } else {
+        ""
+    };
+
+    Some(format!("{count} {word} could not be read{ending}"))
+}
+
 fn bar_width(size: u64, largest: u64) -> usize {
     if largest == 0 || size == 0 {
         return 0;
@@ -398,6 +417,7 @@ fn stats() -> ExitCode {
 
     let mut apps_stats: Vec<AppStats> = vec![];
     let mut small_apps_count = 0;
+    let mut unread_dirs_count = 0;
 
     let other_caches: [PathBuf; 2] = [home_dir.join("Library/Caches"), home_dir.join(".cache")];
     let mut known_apps_paths: Vec<PathBuf> = vec![];
@@ -421,7 +441,9 @@ fn stats() -> ExitCode {
                         continue;
                     }
 
-                    let cache_size = measure_dir(&cache).size;
+                    let usage = measure_dir(&cache);
+                    let cache_size = usage.size;
+                    unread_dirs_count += usage.unread_dirs;
 
                     if !is_large_enough(cache_size) {
                         continue;
@@ -430,26 +452,29 @@ fn stats() -> ExitCode {
                     let Some(alias) = cache.file_name() else {
                         continue;
                     };
+
                     let alias = alias.to_string_lossy().into_owned();
 
                     apps_stats.push(AppStats {
                         alias,
                         group: RowGroup::Discovered,
                         size: cache_size,
+                        is_incomplete: usage.unread_dirs > 0,
                     });
                 }
             }
             Err(err) if err.kind() == ErrorKind::NotFound => {}
-            Err(err) => eprintln!(
-                "Unexpected error when reading {}: {err}",
-                cache_folder.display()
-            ),
+            Err(_) => {
+                unread_dirs_count += 1;
+                continue;
+            }
         }
     }
 
     for app in KNOWN_APPS {
         let mut paths = vec![];
         let mut app_size = 0;
+        let mut app_unread_dirs = 0;
 
         for relative in app.paths {
             let path = home_dir.join(relative);
@@ -465,7 +490,10 @@ fn stats() -> ExitCode {
         }
 
         for path in paths {
-            app_size += measure_dir(&path).size;
+            let usage = measure_dir(&path);
+            app_size += usage.size;
+            unread_dirs_count += usage.unread_dirs;
+            app_unread_dirs += usage.unread_dirs;
         }
 
         if !is_large_enough(app_size) {
@@ -477,6 +505,7 @@ fn stats() -> ExitCode {
             alias: app.alias.to_string(),
             group: RowGroup::KnownApp(app.group),
             size: app_size,
+            is_incomplete: app_unread_dirs > 0,
         });
     }
 
@@ -497,10 +526,19 @@ fn stats() -> ExitCode {
     if small_apps_count > 0 {
         let word = if small_apps_count == 1 { "app" } else { "apps" };
         println!("{small_apps_count} {word} under 100 MiB not shown");
+    }
+
+    let has_incomplete = apps_stats.iter().any(|s| s.is_incomplete);
+
+    if let Some(text) = format_unread_dirs(unread_dirs_count, has_incomplete) {
+        println!("{text}");
+    }
+
+    if small_apps_count > 0 || unread_dirs_count > 0 {
         println!();
     }
 
-    println!("  {:<alias_width$} {:>10}", "Total", formatted_total_size);
+    println!("  {:<alias_width$} {:>12}", "Total", formatted_total_size);
 
     ExitCode::SUCCESS
 }
@@ -583,6 +621,7 @@ mod tests {
             alias: alias.to_string(),
             group,
             size,
+            is_incomplete: false,
         }
     }
 
@@ -987,5 +1026,47 @@ mod tests {
     fn size_over_limit_is_large_enough() {
         // check: MIN_SHOWN_BYTES + 1 gives true
         assert!(is_large_enough(MIN_SHOWN_BYTES + 1));
+    }
+
+    #[test]
+    fn no_unread_dirs_give_no_text() {
+        // check: 0 gives None
+        assert_eq!(format_unread_dirs(0, true), None);
+    }
+
+    #[test]
+    fn one_unread_dir_uses_singular() {
+        // check: 1 gives Some with "1 folder could not be read, so sizes marked * may be larger"
+        assert_eq!(
+            format_unread_dirs(1, true),
+            Some(String::from(
+                "1 folder could not be read, so sizes marked * may be larger"
+            ))
+        );
+    }
+
+    #[test]
+    fn several_unread_dirs_use_plural() {
+        // check: 3 gives Some with "3 folders could not be read, so sizes marked * may be larger"
+        assert_eq!(
+            format_unread_dirs(3, true),
+            Some(String::from(
+                "3 folders could not be read, so sizes marked * may be larger"
+            ))
+        );
+    }
+
+    #[test]
+    fn unread_dirs_without_marked_rows_do_not_mention_mark() {
+        // check: 1 and false gives Some with "1 folder could not be read"
+        // check: 3 and false gives Some with "3 folders could not be read"
+        assert_eq!(
+            format_unread_dirs(1, false),
+            Some(String::from("1 folder could not be read"))
+        );
+        assert_eq!(
+            format_unread_dirs(3, false),
+            Some(String::from("3 folders could not be read"))
+        );
     }
 }
