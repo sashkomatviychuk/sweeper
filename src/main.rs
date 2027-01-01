@@ -60,6 +60,12 @@ struct AppStats {
     size: u64,
 }
 
+#[derive(Debug, PartialEq)]
+struct DirUsage {
+    size: u64,
+    unread_dirs: usize,
+}
+
 const KNOWN_APPS: &[KnownApp] = &[
     KnownApp {
         alias: "slack",
@@ -193,24 +199,57 @@ fn parse_command(input: &[String]) -> Result<Command, String> {
     }
 }
 
-fn dir_size(path: &Path) -> std::io::Result<u64> {
-    let entries = fs::read_dir(path)?;
-    let mut total_size = 0;
+fn measure_dir(path: &Path) -> DirUsage {
+    let mut result = DirUsage {
+        unread_dirs: 0,
+        size: 0,
+    };
+    let entries = match fs::read_dir(path) {
+        Ok(entries) => entries,
+        Err(err) if err.kind() == ErrorKind::NotFound => {
+            return result;
+        }
+        Err(_) => {
+            result.unread_dirs += 1;
+            return result;
+        }
+    };
+
+    let mut has_error = false;
 
     for entry in entries {
-        let entry = entry?;
-        let metadata = entry.metadata()?;
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(err) if err.kind() == ErrorKind::NotFound => continue,
+            Err(_) => {
+                has_error = true;
+                continue;
+            }
+        };
+        let metadata = match entry.metadata() {
+            Ok(metadata) => metadata,
+            Err(err) if err.kind() == ErrorKind::NotFound => continue,
+            Err(_) => {
+                has_error = true;
+                continue;
+            }
+        };
 
         if metadata.is_dir() {
-            let size = dir_size(&entry.path())?;
-            total_size += size;
+            let read_res = measure_dir(&entry.path());
+            result.size += read_res.size;
+            result.unread_dirs += read_res.unread_dirs;
         } else {
             let blocks = metadata.blocks();
-            total_size += blocks * 512;
+            result.size += blocks * 512;
         }
     }
 
-    Ok(total_size)
+    if has_error {
+        result.unread_dirs += 1;
+    }
+
+    result
 }
 
 fn list_dir(path: &Path) -> std::io::Result<Vec<PathBuf>> {
@@ -382,13 +421,7 @@ fn stats() -> ExitCode {
                         continue;
                     }
 
-                    let cache_size = match dir_size(&cache) {
-                        Ok(size) => size,
-                        Err(err) => {
-                            eprintln!("Error occurred {err} for path {}", cache.display());
-                            continue;
-                        }
-                    };
+                    let cache_size = measure_dir(&cache).size;
 
                     if !is_large_enough(cache_size) {
                         continue;
@@ -432,12 +465,7 @@ fn stats() -> ExitCode {
         }
 
         for path in paths {
-            match dir_size(&path) {
-                Ok(size) => {
-                    app_size += size;
-                }
-                Err(err) => eprintln!("Error occurred {err} for path {}", path.display()),
-            }
+            app_size += measure_dir(&path).size;
         }
 
         if !is_large_enough(app_size) {
