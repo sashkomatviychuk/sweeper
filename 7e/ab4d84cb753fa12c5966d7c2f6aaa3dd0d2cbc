@@ -1,0 +1,16 @@
+src/disk.rs
+  h_9a536fc6e9fdca 1-191
+src/main.rs
+  h_9a536fc6e9fdca 2,12
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "7eab4d84cb753fa12c5966d7c2f6aaa3dd0d2cbc",
+  "prompts": {},
+  "humans": {
+    "h_9a536fc6e9fdca": {
+      "author": "Oleksandr Matviichuk <sashko1921@gmail.com>"
+    }
+  }
+}
