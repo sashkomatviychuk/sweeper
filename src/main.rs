@@ -1,3 +1,6 @@
+use apps::{KNOWN_APPS, SafetyGroup};
+use format::format_size;
+
 use std::collections::HashSet;
 use std::io::ErrorKind;
 use std::os::unix::fs::MetadataExt;
@@ -5,25 +8,13 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::{env, fs};
 
+mod apps;
+mod format;
+
 #[derive(Debug, PartialEq)]
 enum Command {
     Stats,
     Help,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Eq, Ord)]
-enum SafetyGroup {
-    Safe,
-    Review,
-}
-
-impl SafetyGroup {
-    fn label(self) -> &'static str {
-        match self {
-            SafetyGroup::Review => "Review first (may lose data or need a reinstall)",
-            SafetyGroup::Safe => "Safe to clean (rebuilt automatically)",
-        }
-    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -39,12 +30,6 @@ impl RowGroup {
             RowGroup::Discovered => "Other caches found (not recognized)",
         }
     }
-}
-
-struct KnownApp {
-    alias: &'static str,
-    group: SafetyGroup,
-    paths: &'static [&'static str],
 }
 
 #[derive(Debug)]
@@ -68,118 +53,10 @@ struct DirUsage {
     unread_dirs: usize,
 }
 
-const KNOWN_APPS: &[KnownApp] = &[
-    KnownApp {
-        alias: "slack",
-        group: SafetyGroup::Safe,
-        paths: &[
-            "Library/Application Support/Slack/Cache",
-            "Library/Application Support/Slack/Code Cache",
-        ],
-    },
-    KnownApp {
-        alias: "spotify",
-        group: SafetyGroup::Safe,
-        paths: &["Library/Caches/com.spotify.client"],
-    },
-    KnownApp {
-        alias: "chrome",
-        group: SafetyGroup::Safe,
-        paths: &["Library/Caches/Google/Chrome"],
-    },
-    KnownApp {
-        alias: "npm",
-        group: SafetyGroup::Safe,
-        paths: &[".npm/_cacache"],
-    },
-    KnownApp {
-        alias: "teams",
-        group: SafetyGroup::Safe,
-        paths: &["Library/Containers/com.microsoft.teams2/Data/Library/Caches"],
-    },
-    KnownApp {
-        alias: "vscode",
-        group: SafetyGroup::Safe,
-        paths: &[
-            "Library/Application Support/Code/Cache",
-            "Library/Application Support/Code/CachedData",
-            "Library/Application Support/Code/CachedExtensionVSIXs",
-            "Library/Application Support/Code/logs",
-        ],
-    },
-    KnownApp {
-        alias: "yarn",
-        group: SafetyGroup::Safe,
-        paths: &["Library/Caches/Yarn"],
-    },
-    KnownApp {
-        alias: "pip",
-        group: SafetyGroup::Safe,
-        paths: &["Library/Caches/pip"],
-    },
-    KnownApp {
-        alias: "pip-tools",
-        group: SafetyGroup::Safe,
-        paths: &["Library/Caches/pip-tools"],
-    },
-    KnownApp {
-        alias: "uv",
-        group: SafetyGroup::Safe,
-        paths: &[".cache/uv"],
-    },
-    KnownApp {
-        alias: "homebrew",
-        group: SafetyGroup::Safe,
-        paths: &["Library/Caches/Homebrew"],
-    },
-    KnownApp {
-        alias: "platformio",
-        group: SafetyGroup::Safe,
-        paths: &[".platformio/.cache"],
-    },
-    KnownApp {
-        alias: "cypress",
-        group: SafetyGroup::Review,
-        paths: &["Library/Caches/Cypress"],
-    },
-    KnownApp {
-        alias: "playwright",
-        group: SafetyGroup::Review,
-        paths: &["Library/Caches/ms-playwright"],
-    },
-    KnownApp {
-        alias: "spotify-offline",
-        group: SafetyGroup::Review,
-        paths: &["Library/Application Support/Spotify/PersistentCache/Storage"],
-    },
-    KnownApp {
-        alias: "ollama",
-        group: SafetyGroup::Review,
-        paths: &[".ollama"],
-    },
-    KnownApp {
-        alias: "podman",
-        group: SafetyGroup::Review,
-        paths: &[".local/share/containers"],
-    },
-    KnownApp {
-        alias: "docker",
-        group: SafetyGroup::Review,
-        paths: &["Library/Containers/com.docker.docker/Data/vms/0/data"],
-    },
-    KnownApp {
-        alias: "vscode-extensions",
-        group: SafetyGroup::Review,
-        paths: &[".vscode/extensions"],
-    },
-];
-
 const MIN_SHOWN_BYTES: u64 = 100 * 1024 * 1024;
 const MIN_BAR_WIDTH: usize = 1;
 const MAX_BAR_WIDTH: usize = 30;
 const MIN_ALIAS_WIDTH: usize = 5;
-
-const UNITS: [&str; 5] = ["B", "KiB", "MiB", "GiB", "TiB"];
 
 const HELP_TEXT: &str = "
 Usage: sweep <command>
@@ -364,22 +241,6 @@ fn percentage(size: u64, total: u64) -> f64 {
 
 fn is_large_enough(size: u64) -> bool {
     size >= MIN_SHOWN_BYTES
-}
-
-fn format_size(bytes: u64) -> String {
-    let mut n = bytes as f64;
-    let mut steps = 0;
-
-    while n >= 1024.0 && steps < UNITS.len() - 1 {
-        n /= 1024.0;
-        steps += 1;
-    }
-
-    if steps == 0 {
-        return format!("{} {}", bytes, UNITS[steps]);
-    }
-
-    format!("{:.1} {}", n, UNITS[steps])
 }
 
 fn format_unread_dirs(count: usize, has_incomplete: bool) -> Option<String> {
@@ -859,38 +720,6 @@ mod tests {
         assert_eq!(summary.alias_width, 5);
         assert_eq!(summary.total, 300_000);
         assert_eq!(summary.largest_size, 180_000);
-    }
-
-    #[test]
-    fn formats_bytes_without_decimals() {
-        // check: 0 gives "0 B"
-        // check: 1023, the last value before KiB, gives "1023 B"
-        assert_eq!(format_size(0), "0 B");
-        assert_eq!(format_size(1023), "1023 B");
-    }
-
-    #[test]
-    fn formats_exact_unit() {
-        // check: 1024 gives "1.0 KiB"
-        assert_eq!(format_size(1024), "1.0 KiB");
-    }
-
-    #[test]
-    fn formats_size_with_one_decimal() {
-        // check: 1536 gives "1.5 KiB"
-        assert_eq!(format_size(1536), "1.5 KiB");
-    }
-
-    #[test]
-    fn formats_large_size_in_gib() {
-        // check: 6_400_073_728 gives "6.0 GiB"
-        assert_eq!(format_size(6_400_073_728), "6.0 GiB");
-    }
-
-    #[test]
-    fn formats_largest_size_in_tib() {
-        // check: u64::MAX gives "16777216.0 TiB" and does not panic
-        assert_eq!(format_size(u64::MAX), "16777216.0 TiB");
     }
 
     #[test]
