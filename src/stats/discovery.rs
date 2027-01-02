@@ -1,9 +1,74 @@
 //! Decides which unknown folders to show
 
+use std::collections::HashSet;
 use std::fs;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
-pub fn list_dir(path: &Path) -> std::io::Result<Vec<PathBuf>> {
+use crate::apps::KNOWN_APPS;
+use crate::disk::measure_dir;
+use crate::stats::{AppStats, RowGroup, is_large_enough};
+
+pub fn collect(home_dir: &Path) -> (Vec<AppStats>, usize) {
+    let other_caches: [PathBuf; 2] = [home_dir.join("Library/Caches"), home_dir.join(".cache")];
+    let mut known_apps_paths: Vec<PathBuf> = vec![];
+    let mut stats = vec![];
+    let mut unread_dirs_count = 0;
+
+    for app in KNOWN_APPS {
+        for path in app.paths {
+            let joined = home_dir.join(path);
+            known_apps_paths.push(joined);
+        }
+    }
+
+    for cache_folder in other_caches {
+        let result = list_dir(&cache_folder);
+        match result {
+            Ok(caches) => {
+                for cache in caches {
+                    if is_apple_cache(&cache) {
+                        continue;
+                    }
+                    if contains_known_app(&known_apps_paths, &cache) {
+                        continue;
+                    }
+
+                    let mut seen = HashSet::new();
+                    let usage = measure_dir(&cache, &mut seen);
+                    let cache_size = usage.size;
+                    unread_dirs_count += usage.unread_dirs;
+
+                    if !is_large_enough(cache_size) {
+                        continue;
+                    }
+
+                    let Some(alias) = cache.file_name() else {
+                        continue;
+                    };
+
+                    let alias = alias.to_string_lossy().into_owned();
+
+                    stats.push(AppStats {
+                        alias,
+                        group: RowGroup::Discovered,
+                        size: cache_size,
+                        is_incomplete: usage.unread_dirs > 0,
+                    });
+                }
+            }
+            Err(err) if err.kind() == ErrorKind::NotFound => {}
+            Err(_) => {
+                unread_dirs_count += 1;
+                continue;
+            }
+        }
+    }
+
+    (stats, unread_dirs_count)
+}
+
+fn list_dir(path: &Path) -> std::io::Result<Vec<PathBuf>> {
     let entries = fs::read_dir(path)?;
     let mut result: Vec<PathBuf> = vec![];
 
@@ -18,14 +83,14 @@ pub fn list_dir(path: &Path) -> std::io::Result<Vec<PathBuf>> {
     Ok(result)
 }
 
-pub fn is_apple_cache(path: &Path) -> bool {
+fn is_apple_cache(path: &Path) -> bool {
     let Some(folder_name) = path.file_name() else {
         return false;
     };
     folder_name.to_string_lossy().starts_with("com.apple.")
 }
 
-pub fn contains_known_app(known_paths: &[PathBuf], path: &Path) -> bool {
+fn contains_known_app(known_paths: &[PathBuf], path: &Path) -> bool {
     for known_path in known_paths {
         if known_path.starts_with(path) {
             return true;

@@ -1,6 +1,7 @@
 //! Calculates the layout and prints the rows
 
 use crate::{
+    apps::SafetyGroup,
     format::format_size,
     stats::{AppStats, RowGroup},
 };
@@ -10,10 +11,51 @@ const MAX_BAR_WIDTH: usize = 30;
 const MIN_ALIAS_WIDTH: usize = 5;
 
 #[derive(Debug)]
-pub struct Summary {
-    pub total: u64,
-    pub alias_width: usize,
+struct Summary {
+    total: u64,
+    alias_width: usize,
     largest_size: u64,
+}
+
+pub fn print(apps_stats: &[AppStats], small_apps_count: usize, unread_dirs_count: usize) {
+    let summary = build_stats_summary(apps_stats);
+    let formatted_total_size = format_size(summary.total);
+    let alias_width = summary.alias_width;
+    let is_empty = apps_stats.is_empty();
+    let has_notes = small_apps_count > 0 || unread_dirs_count > 0;
+
+    if is_empty {
+        println!("No large caches found");
+        if has_notes {
+            println!();
+        }
+    }
+
+    print_group_stats(apps_stats, RowGroup::KnownApp(SafetyGroup::Safe), &summary);
+    print_group_stats(
+        apps_stats,
+        RowGroup::KnownApp(SafetyGroup::Review),
+        &summary,
+    );
+    print_group_stats(apps_stats, RowGroup::Discovered, &summary);
+
+    if small_apps_count > 0 {
+        let word = if small_apps_count == 1 { "app" } else { "apps" };
+        println!("{small_apps_count} {word} under 100 MiB not shown");
+    }
+
+    let has_incomplete = apps_stats.iter().any(|s| s.is_incomplete);
+
+    if let Some(text) = format_unread_dirs(unread_dirs_count, has_incomplete) {
+        println!("{text}");
+    }
+
+    if !is_empty {
+        if has_notes {
+            println!();
+        }
+        println!("  {:<alias_width$} {:>12}", "Total", formatted_total_size);
+    }
 }
 
 fn percentage(size: u64, total: u64) -> f64 {
@@ -34,7 +76,7 @@ fn bar_width(size: u64, largest: u64) -> usize {
     MIN_BAR_WIDTH.max(bar_length as usize)
 }
 
-pub fn print_group_stats(apps_stats: &[AppStats], group: RowGroup, summary: &Summary) {
+fn print_group_stats(apps_stats: &[AppStats], group: RowGroup, summary: &Summary) {
     let group_stats: Vec<&AppStats> = filter_by_group(apps_stats, group);
 
     if group_stats.is_empty() {
@@ -65,7 +107,7 @@ fn filter_by_group(apps_stats: &[AppStats], group: RowGroup) -> Vec<&AppStats> {
     apps_stats.iter().filter(|s| s.group == group).collect()
 }
 
-pub fn format_unread_dirs(count: usize, has_incomplete: bool) -> Option<String> {
+fn format_unread_dirs(count: usize, has_incomplete: bool) -> Option<String> {
     if count == 0 {
         return None;
     }
@@ -97,7 +139,7 @@ fn longest_alias_length(apps_stats: &[AppStats]) -> usize {
         .unwrap_or(0)
 }
 
-pub fn build_stats_summary(apps_stats: &[AppStats]) -> Summary {
+fn build_stats_summary(apps_stats: &[AppStats]) -> Summary {
     Summary {
         total: get_total_size(apps_stats),
         largest_size: largest_size(apps_stats),

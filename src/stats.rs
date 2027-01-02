@@ -1,14 +1,11 @@
 //! The stats command: collects, filters and sorts the rows
 
-use std::{collections::HashSet, env, fs, io::ErrorKind, path::PathBuf, process::ExitCode};
+use std::{collections::HashSet, env, fs, process::ExitCode};
 
 use crate::{
     apps::{KNOWN_APPS, SafetyGroup},
     disk::measure_dir,
-    format::format_size,
 };
-use discovery::{contains_known_app, is_apple_cache, list_dir};
-use table::{build_stats_summary, format_unread_dirs, print_group_stats};
 
 mod discovery;
 mod table;
@@ -57,62 +54,9 @@ pub fn run() -> ExitCode {
         return ExitCode::FAILURE;
     };
 
-    let mut apps_stats: Vec<AppStats> = vec![];
     let mut small_apps_count = 0;
-    let mut unread_dirs_count = 0;
 
-    let other_caches: [PathBuf; 2] = [home_dir.join("Library/Caches"), home_dir.join(".cache")];
-    let mut known_apps_paths: Vec<PathBuf> = vec![];
-
-    for app in KNOWN_APPS {
-        for path in app.paths {
-            let joined = home_dir.join(path);
-            known_apps_paths.push(joined);
-        }
-    }
-
-    for cache_folder in other_caches {
-        let result = list_dir(&cache_folder);
-        match result {
-            Ok(caches) => {
-                for cache in caches {
-                    if is_apple_cache(&cache) {
-                        continue;
-                    }
-                    if contains_known_app(&known_apps_paths, &cache) {
-                        continue;
-                    }
-
-                    let mut seen = HashSet::new();
-                    let usage = measure_dir(&cache, &mut seen);
-                    let cache_size = usage.size;
-                    unread_dirs_count += usage.unread_dirs;
-
-                    if !is_large_enough(cache_size) {
-                        continue;
-                    }
-
-                    let Some(alias) = cache.file_name() else {
-                        continue;
-                    };
-
-                    let alias = alias.to_string_lossy().into_owned();
-
-                    apps_stats.push(AppStats {
-                        alias,
-                        group: RowGroup::Discovered,
-                        size: cache_size,
-                        is_incomplete: usage.unread_dirs > 0,
-                    });
-                }
-            }
-            Err(err) if err.kind() == ErrorKind::NotFound => {}
-            Err(_) => {
-                unread_dirs_count += 1;
-                continue;
-            }
-        }
-    }
+    let (mut apps_stats, mut unread_dirs_count) = discovery::collect(&home_dir);
 
     for app in KNOWN_APPS {
         let mut paths = vec![];
@@ -155,44 +99,7 @@ pub fn run() -> ExitCode {
 
     sort_stats(&mut apps_stats);
 
-    let summary = build_stats_summary(&apps_stats);
-    let formatted_total_size = format_size(summary.total);
-    let alias_width = summary.alias_width;
-    let is_empty = apps_stats.is_empty();
-    let has_notes = small_apps_count > 0 || unread_dirs_count > 0;
-
-    if is_empty {
-        println!("No large caches found");
-        if has_notes {
-            println!();
-        }
-    }
-
-    print_group_stats(&apps_stats, RowGroup::KnownApp(SafetyGroup::Safe), &summary);
-    print_group_stats(
-        &apps_stats,
-        RowGroup::KnownApp(SafetyGroup::Review),
-        &summary,
-    );
-    print_group_stats(&apps_stats, RowGroup::Discovered, &summary);
-
-    if small_apps_count > 0 {
-        let word = if small_apps_count == 1 { "app" } else { "apps" };
-        println!("{small_apps_count} {word} under 100 MiB not shown");
-    }
-
-    let has_incomplete = apps_stats.iter().any(|s| s.is_incomplete);
-
-    if let Some(text) = format_unread_dirs(unread_dirs_count, has_incomplete) {
-        println!("{text}");
-    }
-
-    if !is_empty {
-        if has_notes {
-            println!();
-        }
-        println!("  {:<alias_width$} {:>12}", "Total", formatted_total_size);
-    }
+    table::print(&apps_stats, small_apps_count, unread_dirs_count);
 
     ExitCode::SUCCESS
 }
