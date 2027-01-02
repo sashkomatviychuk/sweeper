@@ -1,6 +1,6 @@
 # Refactoring spec: module structure
 
-**Status:** ready
+**Status:** done
 **Depends on:** [feature-folder-stats.spec.md](feature-folder-stats.spec.md) (done)
 **Needed by:** [feature-clean.spec.md](feature-clean.spec.md)
 
@@ -184,13 +184,13 @@ other changes for steps 8 and 9 makes the moves easy to review.
 
 ## Acceptance criteria
 
-- [ ] `src/` has the files from the target structure, and `main.rs` contains only `mod` and `use`
+- [x] `src/` has the files from the target structure, and `main.rs` contains only `mod` and `use`
       lines, `main`, `help` and `handle_error`.
-- [ ] `sweep stats` prints the same rows, notes and layout as before. Sizes may differ slightly,
+- [x] `sweep stats` prints the same rows, notes and layout as before. Sizes may differ slightly,
       because files change between runs.
-- [ ] `sweep`, `sweep help` and an unknown command give the same output and exit code as before.
-- [ ] There are at least 51 tests, as many as before the refactoring, and all of them pass.
-- [ ] The items from [Naming](#naming) have their new names.
-- [ ] `apps`, `disk` and `format` don't mention `stats` or `cli`.
-- [ ] `cargo fmt --check`, `cargo clippy --all-targets` and `cargo test` pass without warnings.
-- [ ] `CLAUDE.md` describes the new structure.
+- [x] `sweep`, `sweep help` and an unknown command give the same output and exit code as before.
+- [x] There are at least 51 tests, as many as before the refactoring, and all of them pass.
+- [x] The items from [Naming](#naming) have their new names.
+- [x] `apps`, `disk` and `format` don't mention `stats` or `cli`.
+- [x] `cargo fmt --check`, `cargo clippy --all-targets` and `cargo test` pass without warnings.
+- [x] `CLAUDE.md` describes the new structure.
