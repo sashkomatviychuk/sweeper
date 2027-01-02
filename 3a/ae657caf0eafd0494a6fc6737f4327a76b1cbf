@@ -1,0 +1,20 @@
+src/stats/table.rs
+  h_9a536fc6e9fdca 4,20-60
+  h_9a536fc6e9fdca 14-16,79,110,142
+src/stats.rs
+  h_9a536fc6e9fdca 3,59,102
+src/stats/discovery.rs
+  h_9a536fc6e9fdca 3,5,8-70
+  h_9a536fc6e9fdca 71,86,93
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "3aae657caf0eafd0494a6fc6737f4327a76b1cbf",
+  "prompts": {},
+  "humans": {
+    "h_9a536fc6e9fdca": {
+      "author": "Oleksandr Matviichuk <sashko1921@gmail.com>"
+    }
+  }
+}
