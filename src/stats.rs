@@ -1,6 +1,6 @@
 //! The stats command: collects, filters and sorts the rows
 
-use std::{collections::HashSet, env, fs, process::ExitCode};
+use std::{collections::HashSet, env, fs, path::Path, process::ExitCode};
 
 use crate::{
     apps::{KNOWN_APPS, SafetyGroup},
@@ -33,6 +33,13 @@ struct AppStats {
     is_incomplete: bool,
 }
 
+#[derive(Debug, PartialEq)]
+struct ScanResult {
+    apps_stats: Vec<AppStats>,
+    small_apps_count: usize,
+    unread_dirs_count: usize,
+}
+
 const MIN_SHOWN_BYTES: u64 = 100 * 1024 * 1024;
 
 fn sort_stats(apps_stats: &mut [AppStats]) {
@@ -48,15 +55,12 @@ fn is_large_enough(size: u64) -> bool {
     size >= MIN_SHOWN_BYTES
 }
 
-pub fn run() -> ExitCode {
-    let Some(home_dir) = env::home_dir() else {
-        eprintln!("Error: home directory cannot be detected");
-        return ExitCode::FAILURE;
+fn collect_known_apps(home_dir: &Path) -> ScanResult {
+    let mut result = ScanResult {
+        apps_stats: vec![],
+        small_apps_count: 0,
+        unread_dirs_count: 0,
     };
-
-    let mut small_apps_count = 0;
-
-    let (mut apps_stats, mut unread_dirs_count) = discovery::collect(&home_dir);
 
     for app in KNOWN_APPS {
         let mut paths = vec![];
@@ -80,16 +84,16 @@ pub fn run() -> ExitCode {
         for path in paths {
             let usage = measure_dir(&path, &mut seen);
             app_size += usage.size;
-            unread_dirs_count += usage.unread_dirs;
+            result.unread_dirs_count += usage.unread_dirs;
             app_unread_dirs += usage.unread_dirs;
         }
 
         if !is_large_enough(app_size) {
-            small_apps_count += 1;
+            result.small_apps_count += 1;
             continue;
         }
 
-        apps_stats.push(AppStats {
+        result.apps_stats.push(AppStats {
             alias: app.alias.to_string(),
             group: RowGroup::KnownApp(app.group),
             size: app_size,
@@ -97,9 +101,34 @@ pub fn run() -> ExitCode {
         });
     }
 
-    sort_stats(&mut apps_stats);
+    result
+}
 
-    table::print(&apps_stats, small_apps_count, unread_dirs_count);
+fn collect(home_dir: &Path) -> ScanResult {
+    let (apps_stats, unread_dirs_count) = discovery::collect(home_dir);
+    let mut scan_result = collect_known_apps(home_dir);
+
+    scan_result.apps_stats.extend(apps_stats);
+    scan_result.unread_dirs_count += unread_dirs_count;
+
+    scan_result
+}
+
+pub fn run() -> ExitCode {
+    let Some(home_dir) = env::home_dir() else {
+        eprintln!("Error: home directory cannot be detected");
+        return ExitCode::FAILURE;
+    };
+
+    let mut scan_result = collect(&home_dir);
+
+    sort_stats(&mut scan_result.apps_stats);
+
+    table::print(
+        &scan_result.apps_stats,
+        scan_result.small_apps_count,
+        scan_result.unread_dirs_count,
+    );
 
     ExitCode::SUCCESS
 }
