@@ -11,39 +11,39 @@ mod discovery;
 mod table;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-enum RowGroup {
+enum CacheGroup {
     KnownApp(SafetyGroup),
     Discovered,
 }
 
-impl RowGroup {
+impl CacheGroup {
     fn label(self) -> &'static str {
         match self {
-            RowGroup::KnownApp(group) => group.label(),
-            RowGroup::Discovered => "Other caches found (not recognized)",
+            CacheGroup::KnownApp(group) => group.label(),
+            CacheGroup::Discovered => "Other caches found (not recognized)",
         }
     }
 }
 
 #[derive(Debug, PartialEq)]
-struct AppStats {
+struct CacheUsage {
     alias: String,
-    group: RowGroup,
+    group: CacheGroup,
     size: u64,
     is_incomplete: bool,
 }
 
 #[derive(Debug, PartialEq)]
 struct ScanResult {
-    apps_stats: Vec<AppStats>,
-    small_apps_count: usize,
-    unread_dirs_count: usize,
+    caches: Vec<CacheUsage>,
+    small_app_count: usize,
+    total_unread_dir_count: usize,
 }
 
 const MIN_SHOWN_BYTES: u64 = 100 * 1024 * 1024;
 
-fn sort_stats(apps_stats: &mut [AppStats]) {
-    apps_stats.sort_by(|a, b| {
+fn sort_caches(caches: &mut [CacheUsage]) {
+    caches.sort_by(|a, b| {
         a.group
             .cmp(&b.group)
             .then_with(|| b.size.cmp(&a.size))
@@ -56,60 +56,60 @@ fn is_large_enough(size: u64) -> bool {
 }
 
 fn collect_known_apps(home_dir: &Path) -> ScanResult {
-    let mut result = ScanResult {
-        apps_stats: vec![],
-        small_apps_count: 0,
-        unread_dirs_count: 0,
+    let mut scan_result = ScanResult {
+        caches: vec![],
+        small_app_count: 0,
+        total_unread_dir_count: 0,
     };
 
     for app in KNOWN_APPS {
-        let mut paths = vec![];
+        let mut existing_dirs = vec![];
         let mut app_size = 0;
-        let mut app_unread_dirs = 0;
-        let mut seen = HashSet::new();
+        let mut app_unread_dir_count = 0;
+        let mut seen_files = HashSet::new();
 
-        for relative in app.paths {
-            let path = home_dir.join(relative);
+        for relative_path in app.paths {
+            let path = home_dir.join(relative_path);
             if let Ok(metadata) = fs::symlink_metadata(&path)
                 && metadata.is_dir()
             {
-                paths.push(path);
+                existing_dirs.push(path);
             }
         }
 
-        if paths.is_empty() {
+        if existing_dirs.is_empty() {
             continue;
         }
 
-        for path in paths {
-            let usage = measure_dir(&path, &mut seen);
+        for dir in existing_dirs {
+            let usage = measure_dir(&dir, &mut seen_files);
             app_size += usage.size;
-            result.unread_dirs_count += usage.unread_dirs;
-            app_unread_dirs += usage.unread_dirs;
+            scan_result.total_unread_dir_count += usage.unread_dir_count;
+            app_unread_dir_count += usage.unread_dir_count;
         }
 
         if !is_large_enough(app_size) {
-            result.small_apps_count += 1;
+            scan_result.small_app_count += 1;
             continue;
         }
 
-        result.apps_stats.push(AppStats {
+        scan_result.caches.push(CacheUsage {
             alias: app.alias.to_string(),
-            group: RowGroup::KnownApp(app.group),
+            group: CacheGroup::KnownApp(app.group),
             size: app_size,
-            is_incomplete: app_unread_dirs > 0,
+            is_incomplete: app_unread_dir_count > 0,
         });
     }
 
-    result
+    scan_result
 }
 
 fn collect(home_dir: &Path) -> ScanResult {
-    let (apps_stats, unread_dirs_count) = discovery::collect(home_dir);
+    let (caches, unread_dir_count) = discovery::collect(home_dir);
     let mut scan_result = collect_known_apps(home_dir);
 
-    scan_result.apps_stats.extend(apps_stats);
-    scan_result.unread_dirs_count += unread_dirs_count;
+    scan_result.caches.extend(caches);
+    scan_result.total_unread_dir_count += unread_dir_count;
 
     scan_result
 }
@@ -122,21 +122,21 @@ pub fn run() -> ExitCode {
 
     let mut scan_result = collect(&home_dir);
 
-    sort_stats(&mut scan_result.apps_stats);
+    sort_caches(&mut scan_result.caches);
 
     table::print(
-        &scan_result.apps_stats,
-        scan_result.small_apps_count,
-        scan_result.unread_dirs_count,
+        &scan_result.caches,
+        scan_result.small_app_count,
+        scan_result.total_unread_dir_count,
     );
 
     ExitCode::SUCCESS
 }
 
-// Builds one row, so the tests stay short.
+// Builds one CacheUsage, so the tests stay short.
 #[cfg(test)]
-fn row(alias: &'static str, group: RowGroup, size: u64) -> AppStats {
-    AppStats {
+fn cache_usage(alias: &'static str, group: CacheGroup, size: u64) -> CacheUsage {
+    CacheUsage {
         alias: alias.to_string(),
         group,
         size,
@@ -152,26 +152,26 @@ mod tests {
     #[test]
     fn sorts_safe_before_review() {
         // prepare: a large review row first, then a small safe row
-        // call: sort_stats
+        // call: sort_caches
         // check: the safe alias comes first
-        let mut apps_stats = [
-            row("app1", RowGroup::KnownApp(SafetyGroup::Review), 1_000_000),
-            row("app2", RowGroup::KnownApp(SafetyGroup::Review), 150_000),
-            row("spotify", RowGroup::KnownApp(SafetyGroup::Safe), 120_000),
-            row("google", RowGroup::KnownApp(SafetyGroup::Safe), 170_000),
-            row("some_app1", RowGroup::Discovered, 100_000),
+        let mut caches = [
+            cache_usage("app1", CacheGroup::KnownApp(SafetyGroup::Review), 1_000_000),
+            cache_usage("app2", CacheGroup::KnownApp(SafetyGroup::Review), 150_000),
+            cache_usage("spotify", CacheGroup::KnownApp(SafetyGroup::Safe), 120_000),
+            cache_usage("google", CacheGroup::KnownApp(SafetyGroup::Safe), 170_000),
+            cache_usage("some_app1", CacheGroup::Discovered, 100_000),
         ];
 
-        sort_stats(&mut apps_stats);
-        let groups: Vec<RowGroup> = apps_stats.iter().map(|s| s.group).collect();
+        sort_caches(&mut caches);
+        let groups: Vec<CacheGroup> = caches.iter().map(|s| s.group).collect();
         assert_eq!(
             groups,
             [
-                RowGroup::KnownApp(SafetyGroup::Safe),
-                RowGroup::KnownApp(SafetyGroup::Safe),
-                RowGroup::KnownApp(SafetyGroup::Review),
-                RowGroup::KnownApp(SafetyGroup::Review),
-                RowGroup::Discovered,
+                CacheGroup::KnownApp(SafetyGroup::Safe),
+                CacheGroup::KnownApp(SafetyGroup::Safe),
+                CacheGroup::KnownApp(SafetyGroup::Review),
+                CacheGroup::KnownApp(SafetyGroup::Review),
+                CacheGroup::Discovered,
             ]
         );
     }
@@ -179,22 +179,26 @@ mod tests {
     #[test]
     fn sorts_discovered_after_known_apps() {
         // prepare: a large discovered row first, then a small review row and a small safe row
-        // call: sort_stats
+        // call: sort_caches
         // check: the groups are in the order safe, review, discovered
-        let mut apps_stats = [
-            row("some_app1", RowGroup::Discovered, 1_100_000),
-            row("podman", RowGroup::KnownApp(SafetyGroup::Review), 1_000_000),
-            row("spotify", RowGroup::KnownApp(SafetyGroup::Safe), 120_000),
+        let mut caches = [
+            cache_usage("some_app1", CacheGroup::Discovered, 1_100_000),
+            cache_usage(
+                "podman",
+                CacheGroup::KnownApp(SafetyGroup::Review),
+                1_000_000,
+            ),
+            cache_usage("spotify", CacheGroup::KnownApp(SafetyGroup::Safe), 120_000),
         ];
 
-        sort_stats(&mut apps_stats);
-        let groups: Vec<RowGroup> = apps_stats.iter().map(|s| s.group).collect();
+        sort_caches(&mut caches);
+        let groups: Vec<CacheGroup> = caches.iter().map(|s| s.group).collect();
         assert_eq!(
             groups,
             [
-                RowGroup::KnownApp(SafetyGroup::Safe),
-                RowGroup::KnownApp(SafetyGroup::Review),
-                RowGroup::Discovered,
+                CacheGroup::KnownApp(SafetyGroup::Safe),
+                CacheGroup::KnownApp(SafetyGroup::Review),
+                CacheGroup::Discovered,
             ]
         );
     }
@@ -202,18 +206,18 @@ mod tests {
     #[test]
     fn sorts_larger_sizes_first() {
         // prepare: safe rows with different sizes, in the wrong order
-        // call: sort_stats
+        // call: sort_caches
         // check: aliases go from the largest size to the smallest
-        let mut apps_stats = [
-            row("app1", RowGroup::KnownApp(SafetyGroup::Safe), 900_000),
-            row("app2", RowGroup::KnownApp(SafetyGroup::Safe), 100_000),
-            row("spotify", RowGroup::KnownApp(SafetyGroup::Safe), 120_000),
-            row("google", RowGroup::KnownApp(SafetyGroup::Safe), 1_070_000),
+        let mut caches = [
+            cache_usage("app1", CacheGroup::KnownApp(SafetyGroup::Safe), 900_000),
+            cache_usage("app2", CacheGroup::KnownApp(SafetyGroup::Safe), 100_000),
+            cache_usage("spotify", CacheGroup::KnownApp(SafetyGroup::Safe), 120_000),
+            cache_usage("google", CacheGroup::KnownApp(SafetyGroup::Safe), 1_070_000),
         ];
 
-        sort_stats(&mut apps_stats);
+        sort_caches(&mut caches);
 
-        let sizes: Vec<u64> = apps_stats.iter().map(|s| s.size).collect();
+        let sizes: Vec<u64> = caches.iter().map(|s| s.size).collect();
 
         assert_eq!(sizes, [1_070_000, 900_000, 120_000, 100_000]);
     }
@@ -221,18 +225,18 @@ mod tests {
     #[test]
     fn sorts_equal_sizes_by_alias() {
         // prepare: two safe rows with the same size, aliases in the wrong order
-        // call: sort_stats
+        // call: sort_caches
         // check: aliases go from A to Z
-        let mut apps_stats = [
-            row("spotify", RowGroup::KnownApp(SafetyGroup::Safe), 100_000),
-            row("app1", RowGroup::KnownApp(SafetyGroup::Safe), 100_000),
-            row("bapp", RowGroup::KnownApp(SafetyGroup::Safe), 100_000),
-            row("google", RowGroup::KnownApp(SafetyGroup::Safe), 1_070_000),
+        let mut caches = [
+            cache_usage("spotify", CacheGroup::KnownApp(SafetyGroup::Safe), 100_000),
+            cache_usage("app1", CacheGroup::KnownApp(SafetyGroup::Safe), 100_000),
+            cache_usage("bapp", CacheGroup::KnownApp(SafetyGroup::Safe), 100_000),
+            cache_usage("google", CacheGroup::KnownApp(SafetyGroup::Safe), 1_070_000),
         ];
 
-        sort_stats(&mut apps_stats);
+        sort_caches(&mut caches);
 
-        let aliases: Vec<&str> = apps_stats.iter().map(|s| s.alias.as_str()).collect();
+        let aliases: Vec<&str> = caches.iter().map(|s| s.alias.as_str()).collect();
 
         assert_eq!(aliases, ["google", "app1", "bapp", "spotify"]);
     }

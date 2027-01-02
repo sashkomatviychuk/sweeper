@@ -22,7 +22,7 @@ fn handle_error(err: &str) -> ExitCode {
 
 fn main() -> ExitCode {
     let args: Vec<String> = env::args_os()
-        .map(|n| n.to_string_lossy().into_owned())
+        .map(|arg| arg.to_string_lossy().into_owned())
         .skip(1)
         .collect();
     let command = parse_command(&args);

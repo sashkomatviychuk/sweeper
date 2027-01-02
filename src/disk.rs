@@ -9,22 +9,24 @@ use std::path::Path;
 #[derive(Debug, PartialEq)]
 pub struct DirUsage {
     pub size: u64,
-    pub unread_dirs: usize,
+    pub unread_dir_count: usize,
 }
 
-pub fn measure_dir(path: &Path, seen: &mut HashSet<(u64, u64)>) -> DirUsage {
-    let mut result = DirUsage {
-        unread_dirs: 0,
+const BYTES_PER_BLOCK: u64 = 512;
+
+pub fn measure_dir(path: &Path, seen_files: &mut HashSet<(u64, u64)>) -> DirUsage {
+    let mut usage = DirUsage {
+        unread_dir_count: 0,
         size: 0,
     };
     let entries = match fs::read_dir(path) {
         Ok(entries) => entries,
         Err(err) if err.kind() == ErrorKind::NotFound => {
-            return result;
+            return usage;
         }
         Err(_) => {
-            result.unread_dirs += 1;
-            return result;
+            usage.unread_dir_count += 1;
+            return usage;
         }
     };
 
@@ -49,26 +51,26 @@ pub fn measure_dir(path: &Path, seen: &mut HashSet<(u64, u64)>) -> DirUsage {
         };
 
         if metadata.is_dir() {
-            let read_res = measure_dir(&entry.path(), seen);
-            result.size += read_res.size;
-            result.unread_dirs += read_res.unread_dirs;
+            let subdir_usage = measure_dir(&entry.path(), seen_files);
+            usage.size += subdir_usage.size;
+            usage.unread_dir_count += subdir_usage.unread_dir_count;
         } else {
             let blocks = metadata.blocks();
             let dev = metadata.dev();
             let ino = metadata.ino();
-            let id = (dev, ino);
+            let file_id = (dev, ino);
 
-            if seen.insert(id) {
-                result.size += blocks * 512;
+            if seen_files.insert(file_id) {
+                usage.size += blocks * BYTES_PER_BLOCK;
             }
         }
     }
 
     if has_error {
-        result.unread_dirs += 1;
+        usage.unread_dir_count += 1;
     }
 
-    result
+    usage
 }
 
 #[cfg(test)]
@@ -82,8 +84,8 @@ mod tests {
     fn measures_file_in_subfolder() {
         // prepare: a temporary folder with a subfolder, and a file inside the subfolder
         // call: measure_dir on the temporary folder
-        // check: size is the space the file takes on disk, unread_dirs is 0
-        let mut seen = HashSet::new();
+        // check: size is the space the file takes on disk, unread_dir_count is 0
+        let mut seen_files = HashSet::new();
         let dir = tempfile::tempdir().unwrap();
 
         fs::create_dir(dir.path().join("sub")).unwrap();
@@ -92,10 +94,10 @@ mod tests {
         let meta = fs::metadata(&file).unwrap();
 
         assert_eq!(
-            measure_dir(dir.path(), &mut seen),
+            measure_dir(dir.path(), &mut seen_files),
             DirUsage {
                 size: meta.blocks() * 512,
-                unread_dirs: 0
+                unread_dir_count: 0
             }
         );
     }
@@ -103,17 +105,17 @@ mod tests {
     #[test]
     fn measures_missing_folder_as_empty() {
         // prepare: a temporary folder, and a path inside it that doesn't exist
-        // check: size is 0 and unread_dirs is 0
-        let mut seen = HashSet::new();
+        // check: size is 0 and unread_dir_count is 0
+        let mut seen_files = HashSet::new();
         let dir = tempfile::tempdir().unwrap();
 
         let folder = dir.path().join("docs");
 
         assert_eq!(
-            measure_dir(&folder, &mut seen),
+            measure_dir(&folder, &mut seen_files),
             DirUsage {
                 size: 0,
-                unread_dirs: 0
+                unread_dir_count: 0
             }
         );
     }
@@ -122,7 +124,7 @@ mod tests {
     fn counts_hard_linked_file_once() {
         // prepare: a file, and a second name for it in a subfolder
         // check: size is the space of one file, not two
-        let mut seen = HashSet::new();
+        let mut seen_files = HashSet::new();
         let dir = tempfile::tempdir().unwrap();
 
         let original = dir.path().join("photo.jpg");
@@ -135,10 +137,10 @@ mod tests {
         let meta = fs::metadata(&original).unwrap();
 
         assert_eq!(
-            measure_dir(dir.path(), &mut seen),
+            measure_dir(dir.path(), &mut seen_files),
             DirUsage {
                 size: meta.blocks() * 512,
-                unread_dirs: 0
+                unread_dir_count: 0
             }
         );
     }
@@ -148,7 +150,7 @@ mod tests {
         // prepare: two temporary folders, a large file in the second one
         // prepare: a symlink in the first folder that points to the second folder
         // check: size of the first folder is smaller than the large file
-        let mut seen = HashSet::new();
+        let mut seen_files = HashSet::new();
         let app1 = tempfile::tempdir().unwrap();
         let app2 = tempfile::tempdir().unwrap();
         let file = app2.path().join("big.bin");
@@ -158,18 +160,18 @@ mod tests {
         fs::write(&file, vec![0u8; 1_000_000]).unwrap();
         let meta = fs::metadata(&file).unwrap();
 
-        let usage = measure_dir(app1.path(), &mut seen);
+        let usage = measure_dir(app1.path(), &mut seen_files);
 
         assert!(usage.size < meta.blocks() * 512);
-        assert!(usage.unread_dirs == 0);
+        assert!(usage.unread_dir_count == 0);
     }
 
     #[test]
     fn counts_unreadable_subfolder_and_measures_the_rest() {
         // prepare: a file, and a subfolder with permissions 0o000
         // call: measure_dir, then give the permissions back so the folder can be deleted
-        // check: size is the space of the file, unread_dirs is 1
-        let mut seen = HashSet::new();
+        // check: size is the space of the file, unread_dir_count is 1
+        let mut seen_files = HashSet::new();
         let dir = tempfile::tempdir().unwrap();
 
         let file = dir.path().join("info.txt");
@@ -181,11 +183,11 @@ mod tests {
 
         let meta = fs::metadata(&file).unwrap();
 
-        let usage = measure_dir(dir.path(), &mut seen);
+        let usage = measure_dir(dir.path(), &mut seen_files);
 
         fs::set_permissions(&folder, fs::Permissions::from_mode(0o755)).unwrap();
 
         assert_eq!(usage.size, meta.blocks() * 512);
-        assert_eq!(usage.unread_dirs, 1);
+        assert_eq!(usage.unread_dir_count, 1);
     }
 }

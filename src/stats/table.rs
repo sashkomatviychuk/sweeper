@@ -3,7 +3,7 @@
 use crate::{
     apps::SafetyGroup,
     format::format_size,
-    stats::{AppStats, RowGroup},
+    stats::{CacheGroup, CacheUsage},
 };
 
 const MIN_BAR_WIDTH: usize = 1;
@@ -12,17 +12,17 @@ const MIN_ALIAS_WIDTH: usize = 5;
 
 #[derive(Debug)]
 struct Summary {
-    total: u64,
+    total_size: u64,
     alias_width: usize,
     largest_size: u64,
 }
 
-pub fn print(apps_stats: &[AppStats], small_apps_count: usize, unread_dirs_count: usize) {
-    let summary = build_stats_summary(apps_stats);
-    let formatted_total_size = format_size(summary.total);
+pub fn print(caches: &[CacheUsage], small_app_count: usize, total_unread_dir_count: usize) {
+    let summary = build_summary(caches);
+    let formatted_total_size = format_size(summary.total_size);
     let alias_width = summary.alias_width;
-    let is_empty = apps_stats.is_empty();
-    let has_notes = small_apps_count > 0 || unread_dirs_count > 0;
+    let is_empty = caches.is_empty();
+    let has_notes = small_app_count > 0 || total_unread_dir_count > 0;
 
     if is_empty {
         println!("No large caches found");
@@ -31,22 +31,18 @@ pub fn print(apps_stats: &[AppStats], small_apps_count: usize, unread_dirs_count
         }
     }
 
-    print_group_stats(apps_stats, RowGroup::KnownApp(SafetyGroup::Safe), &summary);
-    print_group_stats(
-        apps_stats,
-        RowGroup::KnownApp(SafetyGroup::Review),
-        &summary,
-    );
-    print_group_stats(apps_stats, RowGroup::Discovered, &summary);
+    print_group(caches, CacheGroup::KnownApp(SafetyGroup::Safe), &summary);
+    print_group(caches, CacheGroup::KnownApp(SafetyGroup::Review), &summary);
+    print_group(caches, CacheGroup::Discovered, &summary);
 
-    if small_apps_count > 0 {
-        let word = if small_apps_count == 1 { "app" } else { "apps" };
-        println!("{small_apps_count} {word} under 100 MiB not shown");
+    if small_app_count > 0 {
+        let word = if small_app_count == 1 { "app" } else { "apps" };
+        println!("{small_app_count} {word} under 100 MiB not shown");
     }
 
-    let has_incomplete = apps_stats.iter().any(|s| s.is_incomplete);
+    let has_incomplete = caches.iter().any(|s| s.is_incomplete);
 
-    if let Some(text) = format_unread_dirs(unread_dirs_count, has_incomplete) {
+    if let Some(text) = format_unread_dirs(total_unread_dir_count, has_incomplete) {
         println!("{text}");
     }
 
@@ -76,35 +72,35 @@ fn bar_width(size: u64, largest: u64) -> usize {
     MIN_BAR_WIDTH.max(bar_length as usize)
 }
 
-fn print_group_stats(apps_stats: &[AppStats], group: RowGroup, summary: &Summary) {
-    let group_stats: Vec<&AppStats> = filter_by_group(apps_stats, group);
+fn print_group(caches: &[CacheUsage], group: CacheGroup, summary: &Summary) {
+    let group_caches: Vec<&CacheUsage> = filter_by_group(caches, group);
 
-    if group_stats.is_empty() {
+    if group_caches.is_empty() {
         return;
     }
 
     let alias_width = summary.alias_width;
 
     println!("{}", group.label());
-    for stats in group_stats {
-        let length = bar_width(stats.size, summary.largest_size);
+    for cache in group_caches {
+        let length = bar_width(cache.size, summary.largest_size);
         let bar = "▇".repeat(length);
-        let mark = if stats.is_incomplete { "* " } else { "" };
-        let size = format!("{mark}{}", format_size(stats.size));
+        let mark = if cache.is_incomplete { "* " } else { "" };
+        let size = format!("{mark}{}", format_size(cache.size));
 
         println!(
             "  {:<alias_width$} {:>12}   {:<30} {:>6.1}%",
-            stats.alias,
+            cache.alias,
             size,
             bar,
-            percentage(stats.size, summary.total)
+            percentage(cache.size, summary.total_size)
         );
     }
     println!();
 }
 
-fn filter_by_group(apps_stats: &[AppStats], group: RowGroup) -> Vec<&AppStats> {
-    apps_stats.iter().filter(|s| s.group == group).collect()
+fn filter_by_group(caches: &[CacheUsage], group: CacheGroup) -> Vec<&CacheUsage> {
+    caches.iter().filter(|s| s.group == group).collect()
 }
 
 fn format_unread_dirs(count: usize, has_incomplete: bool) -> Option<String> {
@@ -123,27 +119,27 @@ fn format_unread_dirs(count: usize, has_incomplete: bool) -> Option<String> {
     Some(format!("{count} {word} could not be read{ending}"))
 }
 
-fn get_total_size(apps_stats: &[AppStats]) -> u64 {
-    apps_stats.iter().map(|s| s.size).sum()
+fn total_size(caches: &[CacheUsage]) -> u64 {
+    caches.iter().map(|s| s.size).sum()
 }
 
-fn largest_size(apps_stats: &[AppStats]) -> u64 {
-    apps_stats.iter().map(|s| s.size).max().unwrap_or(0)
+fn largest_size(caches: &[CacheUsage]) -> u64 {
+    caches.iter().map(|s| s.size).max().unwrap_or(0)
 }
 
-fn longest_alias_length(apps_stats: &[AppStats]) -> usize {
-    apps_stats
+fn longest_alias_length(caches: &[CacheUsage]) -> usize {
+    caches
         .iter()
         .map(|s| s.alias.chars().count())
         .max()
         .unwrap_or(0)
 }
 
-fn build_stats_summary(apps_stats: &[AppStats]) -> Summary {
+fn build_summary(caches: &[CacheUsage]) -> Summary {
     Summary {
-        total: get_total_size(apps_stats),
-        largest_size: largest_size(apps_stats),
-        alias_width: MIN_ALIAS_WIDTH.max(longest_alias_length(apps_stats)),
+        total_size: total_size(caches),
+        largest_size: largest_size(caches),
+        alias_width: MIN_ALIAS_WIDTH.max(longest_alias_length(caches)),
     }
 }
 
@@ -152,7 +148,7 @@ mod tests {
 
     use crate::{
         apps::SafetyGroup,
-        stats::{RowGroup, row},
+        stats::{CacheGroup, cache_usage},
     };
 
     use super::*;
@@ -162,23 +158,27 @@ mod tests {
         // prepare: two safe rows and one review row
         // call: filter_by_group with SafetyGroup::Safe
         // check: only the two safe aliases are returned
-        let apps_stats: &[AppStats] = &[
-            row(
+        let caches: &[CacheUsage] = &[
+            cache_usage(
                 "spotify",
-                RowGroup::KnownApp(SafetyGroup::Safe),
+                CacheGroup::KnownApp(SafetyGroup::Safe),
                 120_000_000,
             ),
-            row("google", RowGroup::KnownApp(SafetyGroup::Safe), 110_000_000),
-            row(
+            cache_usage(
+                "google",
+                CacheGroup::KnownApp(SafetyGroup::Safe),
+                110_000_000,
+            ),
+            cache_usage(
                 "app1",
-                RowGroup::KnownApp(SafetyGroup::Review),
+                CacheGroup::KnownApp(SafetyGroup::Review),
                 1_000_000_000,
             ),
         ];
 
-        let result = filter_by_group(apps_stats, RowGroup::KnownApp(SafetyGroup::Safe));
+        let result = filter_by_group(caches, CacheGroup::KnownApp(SafetyGroup::Safe));
 
-        assert_eq!(result, [&apps_stats[0], &apps_stats[1]]);
+        assert_eq!(result, [&caches[0], &caches[1]]);
     }
 
     #[test]
@@ -186,13 +186,13 @@ mod tests {
         // prepare: only safe rows
         // call: filter_by_group with SafetyGroup::Review
         // check: the result is empty
-        let apps_stats: &[AppStats] = &[row(
+        let caches: &[CacheUsage] = &[cache_usage(
             "spotify",
-            RowGroup::KnownApp(SafetyGroup::Safe),
+            CacheGroup::KnownApp(SafetyGroup::Safe),
             1_000_000_000,
         )];
 
-        let result = filter_by_group(apps_stats, RowGroup::KnownApp(SafetyGroup::Review));
+        let result = filter_by_group(caches, CacheGroup::KnownApp(SafetyGroup::Review));
 
         assert!(result.is_empty());
     }
@@ -256,22 +256,22 @@ mod tests {
     #[test]
     fn total_adds_up_all_sizes() {
         // prepare: rows from both groups
-        // call and check: get_total_size returns the sum
-        let apps_stats: &[AppStats] = &[
-            row("spotify", RowGroup::KnownApp(SafetyGroup::Safe), 120_000),
-            row("google", RowGroup::KnownApp(SafetyGroup::Safe), 100_000),
-            row("big", RowGroup::KnownApp(SafetyGroup::Review), 1_000_000),
+        // call and check: total_size returns the sum
+        let caches: &[CacheUsage] = &[
+            cache_usage("spotify", CacheGroup::KnownApp(SafetyGroup::Safe), 120_000),
+            cache_usage("google", CacheGroup::KnownApp(SafetyGroup::Safe), 100_000),
+            cache_usage("big", CacheGroup::KnownApp(SafetyGroup::Review), 1_000_000),
         ];
 
-        let total = get_total_size(apps_stats);
+        let total = total_size(caches);
 
         assert_eq!(total, 1_220_000);
     }
 
     #[test]
     fn total_of_no_rows_is_zero() {
-        // call and check: get_total_size of an empty list, &[]
-        let total = get_total_size(&[]);
+        // call and check: total_size of an empty list, &[]
+        let total = total_size(&[]);
 
         assert_eq!(total, 0);
     }
@@ -281,12 +281,16 @@ mod tests {
         // prepare: rows from both groups, with the largest one in the middle
         // call: largest_size
         // check: the result is the size of the middle row
-        let apps_stats: &[AppStats] = &[
-            row("spotify", RowGroup::KnownApp(SafetyGroup::Safe), 120_000),
-            row("podman", RowGroup::KnownApp(SafetyGroup::Review), 1_000_000),
-            row("google", RowGroup::KnownApp(SafetyGroup::Safe), 100_000),
+        let caches: &[CacheUsage] = &[
+            cache_usage("spotify", CacheGroup::KnownApp(SafetyGroup::Safe), 120_000),
+            cache_usage(
+                "podman",
+                CacheGroup::KnownApp(SafetyGroup::Review),
+                1_000_000,
+            ),
+            cache_usage("google", CacheGroup::KnownApp(SafetyGroup::Safe), 100_000),
         ];
-        let largest = largest_size(apps_stats);
+        let largest = largest_size(caches);
         assert_eq!(largest, 1_000_000);
     }
 
@@ -303,16 +307,16 @@ mod tests {
         // prepare: give the longest alias a small size, so size can't affect the result
         // call: longest_alias_length
         // check: the result is the number of characters in the middle alias
-        let apps_stats: &[AppStats] = &[
-            row("spotify", RowGroup::KnownApp(SafetyGroup::Safe), 120_000),
-            row(
+        let caches: &[CacheUsage] = &[
+            cache_usage("spotify", CacheGroup::KnownApp(SafetyGroup::Safe), 120_000),
+            cache_usage(
                 "podman-large-name",
-                RowGroup::KnownApp(SafetyGroup::Review),
+                CacheGroup::KnownApp(SafetyGroup::Review),
                 50_000,
             ),
-            row("google", RowGroup::KnownApp(SafetyGroup::Safe), 100_000),
+            cache_usage("google", CacheGroup::KnownApp(SafetyGroup::Safe), 100_000),
         ];
-        let longest = longest_alias_length(apps_stats);
+        let longest = longest_alias_length(caches);
         assert_eq!(longest, 17);
     }
 
@@ -368,16 +372,16 @@ mod tests {
     #[test]
     fn summary_uses_minimum_alias_width() {
         // prepare: one row with the short alias "uv"
-        // call: build_stats_summary
+        // call: build_summary
         // check: alias_width is 5, the length of "Total"
-        let apps_stats: &[AppStats] = &[
-            row("uv", RowGroup::KnownApp(SafetyGroup::Safe), 120_000),
-            row("npm", RowGroup::KnownApp(SafetyGroup::Safe), 180_000),
+        let caches: &[CacheUsage] = &[
+            cache_usage("uv", CacheGroup::KnownApp(SafetyGroup::Safe), 120_000),
+            cache_usage("npm", CacheGroup::KnownApp(SafetyGroup::Safe), 180_000),
         ];
-        let summary = build_stats_summary(apps_stats);
+        let summary = build_summary(caches);
 
         assert_eq!(summary.alias_width, 5);
-        assert_eq!(summary.total, 300_000);
+        assert_eq!(summary.total_size, 300_000);
         assert_eq!(summary.largest_size, 180_000);
     }
 }

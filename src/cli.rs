@@ -15,8 +15,8 @@ Commands:
 
 ";
 
-pub fn parse_command(input: &[String]) -> Result<Command, String> {
-    match input {
+pub fn parse_command(args: &[String]) -> Result<Command, String> {
+    match args {
         [command, _rest @ ..] => match command.as_str() {
             "stats" => Ok(Command::Stats),
             "help" | "--help" | "-h" => Ok(Command::Help),

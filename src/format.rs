@@ -4,19 +4,19 @@
 const UNITS: [&str; 5] = ["B", "KiB", "MiB", "GiB", "TiB"];
 
 pub fn format_size(bytes: u64) -> String {
-    let mut n = bytes as f64;
-    let mut steps = 0;
+    let mut value = bytes as f64;
+    let mut unit_index = 0;
 
-    while n >= 1024.0 && steps < UNITS.len() - 1 {
-        n /= 1024.0;
-        steps += 1;
+    while value >= 1024.0 && unit_index < UNITS.len() - 1 {
+        value /= 1024.0;
+        unit_index += 1;
     }
 
-    if steps == 0 {
-        return format!("{} {}", bytes, UNITS[steps]);
+    if unit_index == 0 {
+        return format!("{} {}", bytes, UNITS[unit_index]);
     }
 
-    format!("{:.1} {}", n, UNITS[steps])
+    format!("{:.1} {}", value, UNITS[unit_index])
 }
 
 #[cfg(test)]
