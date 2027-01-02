@@ -1,0 +1,20 @@
+src/main.rs
+  h_9a536fc6e9fdca 3,10,32
+src/stats.rs
+  h_9a536fc6e9fdca 1-323
+src/stats/discovery.rs
+  h_9a536fc6e9fdca 1-122
+src/stats/table.rs
+  h_9a536fc6e9fdca 1-341
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "a220095134dcaf3ac20e3a215fefa35cafe176bd",
+  "prompts": {},
+  "humans": {
+    "h_9a536fc6e9fdca": {
+      "author": "Oleksandr Matviichuk <sashko1921@gmail.com>"
+    }
+  }
+}
